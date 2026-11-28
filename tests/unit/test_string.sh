@@ -268,4 +268,13 @@ _t='日本'; tuish_str_pad _t 3
 _pw=$TUISH_SPADDED; tuish_str_width _pw
 assert_eq "$TUISH_SWIDTH" "3" "pad: straddling glyph dropped, pad still fills the field"
 
+# --- _tuish_repeat ---
+# The shared repetition primitive now lives in str.sh (it used to be in tui.sh,
+# which the line-based modules do not source).
+_tuish_repeat 'ab' 3; assert_eq "$_tuish_rep" 'ababab' "repeat: three copies"
+_tuish_repeat 'x' 1;  assert_eq "$_tuish_rep" 'x'      "repeat: one copy"
+_tuish_repeat 'x' 0;  assert_eq "$_tuish_rep" ''       "repeat: zero copies is empty"
+_tuish_repeat '──' 2; assert_eq "$_tuish_rep" '────'   "repeat: multi-byte chunk"
+tuish_str_repeat 'ab' 3; assert_eq "$TUISH_SREPEATED" 'ababab' "str_repeat: uses the primitive"
+
 test_summary

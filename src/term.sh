@@ -6,7 +6,7 @@
 if test -n "${_tuish_term_loaded:-}"; then return 0; fi
 _tuish_term_loaded=1
 # src/term.sh - Terminal output and drawing primitives
-# Optional module. Source after tui.sh.
+# Optional module. Source after tui.sh and str.sh.
 #
 # Provides:
 #   Cursor:     tuish_move, tuish_vmove, tuish_print, tuish_print_at
@@ -22,7 +22,9 @@ _tuish_term_loaded=1
 #   Movement:   tuish_move_up/down/left/right
 #
 # Dependencies: tui.sh (_tuish_write, tuish_begin/end/flush,
-#   tuish_show/hide_cursor, tuish_save/restore_cursor, tuish_reset_scroll)
+#   tuish_show/hide_cursor, tuish_save/restore_cursor, tuish_reset_scroll);
+#   str.sh (_tuish_repeat, used by tuish_clear_region and tuish_text); ord.sh
+#   (_tuish_chr_27, used by the *_seq builders).
 
 # ─── Drawing primitives ──────────────────────────────────────────
 
@@ -506,8 +508,7 @@ tuish_clear_region ()
 	_tuish_clip_avail $_cr_c
 	test $_cr_w -gt $_tuish_avail && _cr_w=$_tuish_avail
 	test $_cr_w -lt 1 && return 0
-	# Row of _cr_w spaces via the shared base-module primitive (term.sh and
-	# str.sh both build repeated strings but each depends only on tui.sh).
+	# Row of _cr_w spaces via str.sh's shared repetition primitive.
 	_tuish_repeat ' ' "$_cr_w"
 	local _cr_spaces=$_tuish_rep
 	while test $_cr_i -lt $_cr_h; do

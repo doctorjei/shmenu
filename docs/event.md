@@ -12,6 +12,7 @@ Source after `tui.sh`.
 ```sh
 . ./src/tui.sh
 . ./src/term.sh
+. ./src/str.sh
 . ./src/event.sh
 ```
 

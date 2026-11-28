@@ -7,10 +7,11 @@ SPDX-License-Identifier: ISC
 # Terminal Output (term.sh)
 
 Drawing primitives for cursor movement, text output, colors, text attributes,
-screen clearing, and scroll regions. Source after `tui.sh`.
+screen clearing, and scroll regions. Source after `tui.sh` and `str.sh`.
 
 ```sh
 . ./src/tui.sh
+. ./src/str.sh
 . ./src/term.sh
 ```
 

@@ -25,6 +25,7 @@ _tuish_src_dir="$TESTS_DIR/../src"
 . "${_tuish_src_dir}/ord.sh"
 . "${_tuish_src_dir}/tui.sh"
 . "${_tuish_src_dir}/term.sh"
+. "${_tuish_src_dir}/str.sh"
 . "${_tuish_src_dir}/event.sh"
 . "${_tuish_src_dir}/hid.sh"
 

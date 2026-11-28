@@ -23,6 +23,7 @@ _tuish_src_dir="$TESTS_DIR/../src"
 . "${_tuish_src_dir}/ord.sh"
 . "${_tuish_src_dir}/tui.sh"
 . "${_tuish_src_dir}/term.sh"
+. "${_tuish_src_dir}/str.sh"
 
 
 # Exercise the SHIPPED configuration. tuish_fnfix normally fires from tuish_init, which unit

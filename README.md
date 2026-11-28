@@ -18,6 +18,7 @@ TUI toolkit written in pure portable shell script. No compilation, no subprocess
 . ./src/ord.sh
 . ./src/tui.sh
 . ./src/term.sh
+. ./src/str.sh
 . ./src/event.sh
 . ./src/hid.sh
 . ./src/keybind.sh

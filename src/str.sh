@@ -6,7 +6,7 @@
 if test -n "${_tuish_str_loaded:-}"; then return 0; fi
 _tuish_str_loaded=1
 # src/str.sh - String utilities and Unicode width
-# Optional module. Source after tui.sh.
+# Optional module. Source after ord.sh.
 #
 # Provides:
 #   tuish_str_len/left/right/char - character-level string ops (byte-mode UTF-8)
@@ -14,6 +14,8 @@ _tuish_str_loaded=1
 #   tuish_str_window             - visible slice of a horizontal column-window
 #   tuish_str_pad                - fit to exactly N display columns
 #   tuish_str_repeat             - O(log n) string repetition
+#   _tuish_repeat()              - O(log n) repetition primitive (result in
+#                                  _tuish_rep), shared with term.sh and box.sh
 #   _tuish_char_width()          - codepoint → display width
 #   _tuish_byte_val/utf8_len/char_byte_off - UTF-8 internals
 #
@@ -148,6 +150,22 @@ tuish_str_char ()
 		return;;
 	esac
 	eval "TUISH_SCHAR=\"\${$1:$2:1}\""
+}
+
+# Repeat string $1 exactly $2 times into _tuish_rep. O(log n) via doubling.
+# Shared primitive: term.sh (tuish_clear_region, tuish_text) and box.sh also
+# build repeated strings; keeping it here means those modules depend on this
+# string base rather than on the full-screen core.
+_tuish_repeat ()
+{
+	local _rp_s="$1" _rp_n=$2
+	_tuish_rep=''
+	while test $_rp_n -gt 0
+	do
+		test $((_rp_n & 1)) -ne 0 && _tuish_rep="${_tuish_rep}${_rp_s}"
+		_rp_s="${_rp_s}${_rp_s}"
+		_rp_n=$((_rp_n >> 1))
+	done
 }
 
 # Repeat string $1 exactly $2 times. O(log n) via doubling.
