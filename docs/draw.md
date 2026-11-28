@@ -7,9 +7,12 @@ SPDX-License-Identifier: ISC
 # Box Drawing (draw.sh)
 
 Box-drawing primitives with style support, mixed-style junctions, and
-viewport clipping. Source after `term.sh` and `str.sh`.
+viewport clipping. The glyph rows live in `ord.sh`. Source after `term.sh`,
+`str.sh` and `ord.sh`.
 
 ```sh
+. ./src/ord.sh
+. ./src/sgr.sh
 . ./src/term.sh
 . ./src/str.sh
 . ./src/draw.sh

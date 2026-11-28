@@ -19,6 +19,7 @@ Runs on **bash**, **zsh**, **ksh93**, **mksh**, and **busybox sh**.
 . ./src/compat.sh
 . ./src/ord.sh
 . ./src/tui.sh
+. ./src/sgr.sh
 . ./src/term.sh
 . ./src/str.sh
 . ./src/event.sh
@@ -51,6 +52,7 @@ event handler boilerplate is needed.
 . ./src/compat.sh
 . ./src/ord.sh
 . ./src/tui.sh
+. ./src/sgr.sh
 . ./src/term.sh
 . ./src/str.sh
 . ./src/event.sh
@@ -156,7 +158,8 @@ only what your app needs.
 | `compat.sh`   | shell options, portable output, ksh93 `local` alias | --                    |
 | `ord.sh`      | ASCII ord/chr lookup tables                         | `compat.sh`           |
 | `tui.sh`      | terminal setup, teardown, traps, IO stubs, state, contexts | `compat.sh`    |
-| `term.sh`     | buffered write, cursor, colors, SGR, scroll regions | `tui.sh`, `str.sh`, `ord.sh` |
+| `term.sh`     | cursor, text placement, clearing, scroll regions    | `tui.sh`, `str.sh`, `sgr.sh`, `ord.sh` |
+| `sgr.sh`      | SGR color and text-attribute primitives              | `compat.sh`, `ord.sh` |
 | `event.sh`    | event loop, dispatch, redraw scheduling             | `tui.sh`, `ord.sh`    |
 | `hid.sh`      | keyboard/mouse name resolution                      | `event.sh`            |
 | `viewport.sh` | viewport modes (fullscreen, fixed, grow)            | `term.sh`, `event.sh` |
@@ -165,7 +168,7 @@ only what your app needs.
 | `buf.sh`      | line buffer                                         | --                    |
 | `keybind.sh`  | key binding dispatch                                | `ord.sh`              |
 | `clip.sh`     | system clipboard (OSC 52), base64                   | `tui.sh`, `ord.sh`    |
-| `draw.sh`     | box drawing                                         | `term.sh`, `str.sh`   |
+| `draw.sh`     | box drawing                                         | `term.sh`, `str.sh`, `ord.sh` |
 
 Modules that own per-app state (`draw.sh`, `hid.sh`, `viewport.sh`, `event.sh`,
 `keybind.sh`) register it with `tui.sh` so it can be saved and restored per
@@ -195,13 +198,14 @@ _tuish_src_dir="${_dir}/../src"
 - If `$0` is not a file path (`sh -c`, interactive, or a script found through
   `PATH`), the caller must set `_tuish_src_dir` explicitly.
 
-A minimal interactive app needs `compat.sh` + `ord.sh` + `tui.sh` + `str.sh` + `term.sh` + `event.sh` + `hid.sh`.
+A minimal interactive app needs `compat.sh` + `ord.sh` + `tui.sh` + `str.sh` + `sgr.sh` + `term.sh` + `event.sh` + `hid.sh`.
 For a full-featured app, source all modules:
 
 ```sh
 . ./src/compat.sh
 . ./src/ord.sh
 . ./src/tui.sh
+. ./src/sgr.sh
 . ./src/term.sh
 . ./src/event.sh
 . ./src/hid.sh
@@ -229,6 +233,7 @@ event, but rendering fires only once when the input queue is drained:
 . ./src/compat.sh
 . ./src/ord.sh
 . ./src/tui.sh
+. ./src/sgr.sh
 . ./src/term.sh
 . ./src/str.sh
 . ./src/event.sh

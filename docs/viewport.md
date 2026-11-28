@@ -11,6 +11,7 @@ screen. Set a mode after `tuish_init` with `tuish_viewport MODE [MAX]`.
 Source after `term.sh` and `event.sh`.
 
 ```sh
+. ./src/sgr.sh
 . ./src/term.sh
 . ./src/event.sh
 . ./src/viewport.sh

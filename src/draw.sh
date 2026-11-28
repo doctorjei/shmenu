@@ -8,7 +8,10 @@
 if test -n "${_tuish_draw_loaded:-}"; then return 0; fi
 _tuish_draw_loaded=1
 # src/draw.sh - Box drawing with style support, mixed-style junctions, viewport clipping
-# Optional module. Source after term.sh and str.sh.
+# Optional module. Source after term.sh, str.sh and ord.sh.
+#
+# Glyph rows (_tuish_box_* and _tuish_boxj_*) live in ord.sh; the shared
+# catalog is literal UTF-8 so every shell emits the same bytes.
 #
 # Backends (auto-detected, stored in TUISH_DRAW_BACKEND):
 #   ascii   - always available: +-.|=#  (bold for heavy style)
@@ -54,84 +57,6 @@ tuish_ctx_register \
 	_tuish_draw_origin_r _tuish_draw_origin_c _tuish_draw_clip \
 	_tuish_draw_clip_top _tuish_draw_clip_bot
 
-# ─── Unicode box-drawing characters (hex-encoded UTF-8) ───────────
-
-# Light
-_tuish_draw_u_h='\xE2\x94\x80'         # ─ U+2500
-_tuish_draw_u_v='\xE2\x94\x82'         # │ U+2502
-_tuish_draw_u_tl='\xE2\x94\x8C'        # ┌ U+250C
-_tuish_draw_u_tr='\xE2\x94\x90'        # ┐ U+2510
-_tuish_draw_u_bl='\xE2\x94\x94'        # └ U+2514
-_tuish_draw_u_br='\xE2\x94\x98'        # ┘ U+2518
-_tuish_draw_u_tee_r='\xE2\x94\x9C'     # ├ U+251C
-_tuish_draw_u_tee_l='\xE2\x94\xA4'     # ┤ U+2524
-_tuish_draw_u_tee_d='\xE2\x94\xAC'     # ┬ U+252C
-_tuish_draw_u_tee_u='\xE2\x94\xB4'     # ┴ U+2534
-_tuish_draw_u_cross='\xE2\x94\xBC'     # ┼ U+253C
-
-# Heavy
-_tuish_draw_u_hv_h='\xE2\x94\x81'      # ━ U+2501
-_tuish_draw_u_hv_v='\xE2\x94\x83'      # ┃ U+2503
-_tuish_draw_u_hv_tl='\xE2\x94\x8F'     # ┏ U+250F
-_tuish_draw_u_hv_tr='\xE2\x94\x93'     # ┓ U+2513
-_tuish_draw_u_hv_bl='\xE2\x94\x97'     # ┗ U+2517
-_tuish_draw_u_hv_br='\xE2\x94\x9B'     # ┛ U+251B
-_tuish_draw_u_hv_tee_r='\xE2\x94\xA3'  # ┣ U+2523
-_tuish_draw_u_hv_tee_l='\xE2\x94\xAB'  # ┫ U+252B
-_tuish_draw_u_hv_tee_d='\xE2\x94\xB3'  # ┳ U+2533
-_tuish_draw_u_hv_tee_u='\xE2\x94\xBB'  # ┻ U+253B
-_tuish_draw_u_hv_cross='\xE2\x95\x8B'  # ╋ U+254B
-
-# Double
-_tuish_draw_u_db_h='\xE2\x95\x90'      # ═ U+2550
-_tuish_draw_u_db_v='\xE2\x95\x91'      # ║ U+2551
-_tuish_draw_u_db_tl='\xE2\x95\x94'     # ╔ U+2554
-_tuish_draw_u_db_tr='\xE2\x95\x97'     # ╗ U+2557
-_tuish_draw_u_db_bl='\xE2\x95\x9A'     # ╚ U+255A
-_tuish_draw_u_db_br='\xE2\x95\x9D'     # ╝ U+255D
-_tuish_draw_u_db_tee_r='\xE2\x95\xA0'  # ╠ U+2560
-_tuish_draw_u_db_tee_l='\xE2\x95\xA3'  # ╣ U+2563
-_tuish_draw_u_db_tee_d='\xE2\x95\xA6'  # ╦ U+2566
-_tuish_draw_u_db_tee_u='\xE2\x95\xA9'  # ╩ U+2569
-_tuish_draw_u_db_cross='\xE2\x95\xAC'  # ╬ U+256C
-
-# Rounded corners (uses light h/v/tees)
-_tuish_draw_u_rtl='\xE2\x95\xAD'       # ╭ U+256D
-_tuish_draw_u_rtr='\xE2\x95\xAE'       # ╮ U+256E
-_tuish_draw_u_rbl='\xE2\x95\xB0'       # ╰ U+2570
-_tuish_draw_u_rbr='\xE2\x95\xAF'       # ╯ U+256F
-
-# ─── Mixed junction characters (cross-style composability) ───────
-# Naming: style:join (style=divider weight, join=border weight)
-
-# Light divider joining heavy border
-_tuish_draw_u_lh_tee_r='\xE2\x94\xA0'  # ┠ U+2520  heavy vert + right light
-_tuish_draw_u_lh_tee_l='\xE2\x94\xA8'  # ┨ U+2528  heavy vert + left light
-_tuish_draw_u_lh_tee_d='\xE2\x94\xAF'  # ┯ U+252F  heavy horiz + down light
-_tuish_draw_u_lh_tee_u='\xE2\x94\xB7'  # ┷ U+2537  heavy horiz + up light
-_tuish_draw_u_lh_cross='\xE2\x95\x82'  # ╂ U+2542  heavy vert + light horiz
-
-# Heavy divider joining light border
-_tuish_draw_u_hl_tee_r='\xE2\x94\x9D'  # ┝ U+251D  light vert + right heavy
-_tuish_draw_u_hl_tee_l='\xE2\x94\xA5'  # ┥ U+2525  light vert + left heavy
-_tuish_draw_u_hl_tee_d='\xE2\x94\xB0'  # ┰ U+2530  light horiz + down heavy
-_tuish_draw_u_hl_tee_u='\xE2\x94\xB8'  # ┸ U+2538  light horiz + up heavy
-_tuish_draw_u_hl_cross='\xE2\x94\xBF'  # ┿ U+253F  light vert + heavy horiz
-
-# Light divider joining double border
-_tuish_draw_u_ld_tee_r='\xE2\x95\x9F'  # ╟ U+255F  dbl vert + right single
-_tuish_draw_u_ld_tee_l='\xE2\x95\xA2'  # ╢ U+2562  dbl vert + left single
-_tuish_draw_u_ld_tee_d='\xE2\x95\xA4'  # ╤ U+2564  dbl horiz + down single
-_tuish_draw_u_ld_tee_u='\xE2\x95\xA7'  # ╧ U+2567  dbl horiz + up single
-_tuish_draw_u_ld_cross='\xE2\x95\xAB'  # ╫ U+256B  dbl vert + single horiz
-
-# Double divider joining light border
-_tuish_draw_u_dl_tee_r='\xE2\x95\x9E'  # ╞ U+255E  single vert + right dbl
-_tuish_draw_u_dl_tee_l='\xE2\x95\xA1'  # ╡ U+2561  single vert + left dbl
-_tuish_draw_u_dl_tee_d='\xE2\x95\xA5'  # ╥ U+2565  single horiz + down dbl
-_tuish_draw_u_dl_tee_u='\xE2\x95\xA8'  # ╨ U+2568  single horiz + up dbl
-_tuish_draw_u_dl_cross='\xE2\x95\xAA'  # ╪ U+256A  single vert + dbl horiz
-
 # ─── Unicode detection (at source time) ───────────────────────────
 
 _tuish_draw_detect_unicode ()
@@ -171,28 +96,6 @@ _tuish_draw_ch_bold=0
 _tuish_draw_cur_style=''
 _tuish_draw_cur_join=''
 _tuish_draw_cur_backend=''
-
-# ─── Glyph rows ───────────────────────────────────────────────────
-# Each row packs the 11 working glyphs in order — h v tl tr bl br tee_r tee_l
-# tee_d tee_u cross — built from the named glyphs above so the catalog stays the
-# single source. _tuish_draw_set_style selects a row by backend+style and splits
-# it with `set --` (tokens never contain spaces; -f keeps the split glob-free).
-_tuish_box_u_light="$_tuish_draw_u_h $_tuish_draw_u_v $_tuish_draw_u_tl $_tuish_draw_u_tr $_tuish_draw_u_bl $_tuish_draw_u_br $_tuish_draw_u_tee_r $_tuish_draw_u_tee_l $_tuish_draw_u_tee_d $_tuish_draw_u_tee_u $_tuish_draw_u_cross"
-_tuish_box_u_heavy="$_tuish_draw_u_hv_h $_tuish_draw_u_hv_v $_tuish_draw_u_hv_tl $_tuish_draw_u_hv_tr $_tuish_draw_u_hv_bl $_tuish_draw_u_hv_br $_tuish_draw_u_hv_tee_r $_tuish_draw_u_hv_tee_l $_tuish_draw_u_hv_tee_d $_tuish_draw_u_hv_tee_u $_tuish_draw_u_hv_cross"
-_tuish_box_u_double="$_tuish_draw_u_db_h $_tuish_draw_u_db_v $_tuish_draw_u_db_tl $_tuish_draw_u_db_tr $_tuish_draw_u_db_bl $_tuish_draw_u_db_br $_tuish_draw_u_db_tee_r $_tuish_draw_u_db_tee_l $_tuish_draw_u_db_tee_d $_tuish_draw_u_db_tee_u $_tuish_draw_u_db_cross"
-_tuish_box_u_rounded="$_tuish_draw_u_h $_tuish_draw_u_v $_tuish_draw_u_rtl $_tuish_draw_u_rtr $_tuish_draw_u_rbl $_tuish_draw_u_rbr $_tuish_draw_u_tee_r $_tuish_draw_u_tee_l $_tuish_draw_u_tee_d $_tuish_draw_u_tee_u $_tuish_draw_u_cross"
-_tuish_box_a_light='- | + + + + + + + + +'
-_tuish_box_a_heavy='- | + + + + + + + + +'
-_tuish_box_a_double='= | # # # # # # # # #'
-_tuish_box_a_rounded="- | . . ' ' + + + + +"
-
-# Mixed-junction override rows (unicode only): 5 glyphs tee_r tee_l tee_d tee_u
-# cross, keyed dividerStyle_borderStyle. An absent pair keeps the divider's own
-# junctions (e.g. heavy_double has no dedicated glyphs).
-_tuish_boxj_u_light_heavy="$_tuish_draw_u_lh_tee_r $_tuish_draw_u_lh_tee_l $_tuish_draw_u_lh_tee_d $_tuish_draw_u_lh_tee_u $_tuish_draw_u_lh_cross"
-_tuish_boxj_u_heavy_light="$_tuish_draw_u_hl_tee_r $_tuish_draw_u_hl_tee_l $_tuish_draw_u_hl_tee_d $_tuish_draw_u_hl_tee_u $_tuish_draw_u_hl_cross"
-_tuish_boxj_u_light_double="$_tuish_draw_u_ld_tee_r $_tuish_draw_u_ld_tee_l $_tuish_draw_u_ld_tee_d $_tuish_draw_u_ld_tee_u $_tuish_draw_u_ld_cross"
-_tuish_boxj_u_double_light="$_tuish_draw_u_dl_tee_r $_tuish_draw_u_dl_tee_l $_tuish_draw_u_dl_tee_d $_tuish_draw_u_dl_tee_u $_tuish_draw_u_dl_cross"
 
 # _tuish_draw_set_style STYLE [JOIN]
 # Populate _tuish_draw_ch_* from the glyph-row tables. The base 6 glyphs come

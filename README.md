@@ -17,6 +17,7 @@ TUI toolkit written in pure portable shell script. No compilation, no subprocess
 . ./src/compat.sh
 . ./src/ord.sh
 . ./src/tui.sh
+. ./src/sgr.sh
 . ./src/term.sh
 . ./src/str.sh
 . ./src/event.sh
@@ -75,7 +76,8 @@ is optional -- pick what you need:
 | `compat.sh`   | Shell normalization, portable output            |
 | `ord.sh`      | ASCII lookup tables                             |
 | `tui.sh`      | Terminal lifecycle, traps, buffering, contexts  |
-| `term.sh`     | Cursor, colors, text attributes, scroll regions |
+| `term.sh`     | Cursor, text placement, clearing, scroll regions |
+| `sgr.sh`      | SGR color and text-attribute primitives         |
 | `event.sh`    | Event loop, redraw scheduling                   |
 | `hid.sh`      | Keyboard/mouse event name resolution            |
 | `viewport.sh` | Fullscreen, fixed, and grow viewport modes      |
@@ -124,7 +126,8 @@ editor, and what the website does with all of them.
 
 - [Getting Started](docs/getting-started.md) -- examples, architecture, module system
 - [Core (tui.sh)](docs/tui.md) -- lifecycle, buffering, terminal variables
-- [Terminal Output (term.sh)](docs/term.md) -- cursor, colors, text attributes
+- [Terminal Output (term.sh)](docs/term.md) -- cursor, text placement, clearing, scrolling
+- [SGR Color and Style (sgr.sh)](docs/sgr.md) -- colors and text attributes
 - [Event Loop (event.sh)](docs/event.md) -- event lifecycle, redraw scheduling
 - [HID (hid.sh)](docs/hid.md) -- complete event name reference
 - [Viewport Modes (viewport.sh)](docs/viewport.md) -- fullscreen, fixed, grow

@@ -26,6 +26,7 @@ cat > "$_vp_helper" << HELPEREOF
 . "${_tuish_src_dir}/compat.sh"
 . "${_tuish_src_dir}/ord.sh"
 . "${_tuish_src_dir}/tui.sh"
+. "${_tuish_src_dir}/sgr.sh"
 . "${_tuish_src_dir}/term.sh"
 . "${_tuish_src_dir}/str.sh"
 . "${_tuish_src_dir}/event.sh"

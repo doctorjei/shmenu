@@ -27,7 +27,7 @@ compat.sh sets `LC_ALL=C` and `LC_CTYPE=C` at source time for consistent byte ha
 `compat.sh` must be sourced first (shell normalization), then `ord.sh` (ASCII tables), then `tui.sh`. Other modules can be sourced in any order after that, with the following exceptions:
 
 - `hid.sh` requires `event.sh`
-- `term.sh` requires `str.sh` (for `_tuish_repeat`)
+- `term.sh` requires `str.sh` (for `_tuish_repeat`) and `sgr.sh` (for SGR/color primitives)
 - `viewport.sh` requires `term.sh` and `event.sh`
 - `draw.sh` requires `term.sh` and `str.sh`
 

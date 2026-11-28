@@ -242,3 +242,23 @@ _tuish_ord ()
 		*) _tuish_ord_hi "$1";;
 	esac
 }
+
+# ─── Box-drawing glyph rows ─────────────────────────────────────
+# Shared catalog for draw.sh and box.sh. Each row packs 11 glyphs:
+# h v tl tr bl br tee_r tee_l tee_d tee_u cross. ASCII rows use the
+# same order. Mixed-junction rows hold 5 glyphs (tee_r tee_l tee_d
+# tee_u cross) for unicode divider/border combinations.
+# Values are literal UTF-8 (not hex escapes), so every shell emits
+# these bytes verbatim.
+_tuish_box_u_light='─ │ ┌ ┐ └ ┘ ├ ┤ ┬ ┴ ┼'
+_tuish_box_u_heavy='━ ┃ ┏ ┓ ┗ ┛ ┣ ┫ ┳ ┻ ╋'
+_tuish_box_u_double='═ ║ ╔ ╗ ╚ ╝ ╠ ╣ ╦ ╩ ╬'
+_tuish_box_u_rounded='─ │ ╭ ╮ ╰ ╯ ├ ┤ ┬ ┴ ┼'
+_tuish_box_a_light='- | + + + + + + + + +'
+_tuish_box_a_heavy='- | + + + + + + + + +'
+_tuish_box_a_double='= | # # # # # # # # #'
+_tuish_box_a_rounded="- | . . ' ' + + + + +"
+_tuish_boxj_u_light_heavy='┠ ┨ ┯ ┷ ╂'
+_tuish_boxj_u_heavy_light='┝ ┥ ┰ ┸ ┿'
+_tuish_boxj_u_light_double='╟ ╢ ╤ ╧ ╫'
+_tuish_boxj_u_double_light='╞ ╡ ╥ ╨ ╪'

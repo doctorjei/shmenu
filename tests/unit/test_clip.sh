@@ -35,6 +35,7 @@ _probe=$(
 		". \"$SRC/compat.sh\"" \
 		". \"$SRC/ord.sh\"" \
 		". \"$SRC/tui.sh\"" \
+		". \"$SRC/sgr.sh\"" \
 		". \"$SRC/term.sh\"" \
 		". \"$SRC/str.sh\"" \
 		". \"$SRC/draw.sh\"" \
@@ -72,7 +73,7 @@ assert_eq "$_ends_reset" "yes" "box past bottom: buffer ends with SGR reset (no 
 # ─── Sanity: a fully on-screen colored box still ends with a reset ──
 # (In-process is safe here: nothing clips, so no abort is possible.)
 . "$SRC/compat.sh"; . "$SRC/ord.sh"; . "$SRC/tui.sh"
-. "$SRC/term.sh";   . "$SRC/str.sh"; . "$SRC/draw.sh"; . "$SRC/canvas.sh"
+. "$SRC/sgr.sh"; . "$SRC/term.sh"; . "$SRC/str.sh"; . "$SRC/draw.sh"; . "$SRC/canvas.sh"
 TUISH_LINES=24; TUISH_COLUMNS=80; TUISH_VIEW_COLS=80
 TUISH_VIEW_TOP=1; _tuish_wrap=0
 tuish_begin

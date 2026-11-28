@@ -22,6 +22,7 @@ then
 	. "${_tuish_src_dir}/compat.sh"
 	. "${_tuish_src_dir}/ord.sh"
 	. "${_tuish_src_dir}/tui.sh"
+	. "${_tuish_src_dir}/sgr.sh"
 	. "${_tuish_src_dir}/term.sh"
 	. "${_tuish_src_dir}/event.sh"
 	. "${_tuish_src_dir}/hid.sh"

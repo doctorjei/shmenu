@@ -6,7 +6,7 @@
 if test -n "${_tuish_term_loaded:-}"; then return 0; fi
 _tuish_term_loaded=1
 # src/term.sh - Terminal output and drawing primitives
-# Optional module. Source after tui.sh and str.sh.
+# Optional module. Source after tui.sh, str.sh and sgr.sh.
 #
 # Provides:
 #   Cursor:     tuish_move, tuish_vmove, tuish_print, tuish_print_at
@@ -15,16 +15,16 @@ _tuish_term_loaded=1
 #   Cursor:     tuish_cursor_shape
 #   Scrolling:  tuish_scroll_region, tuish_scroll_up/down, tuish_scroll_up_n/down_n
 #   Screen:     tuish_altscreen_on/off, tuish_newline
-#   Attributes: tuish_sgr, tuish_sgr_reset, tuish_style,
-#               tuish_bold/dim/italic/underline/blink/reverse/strikethrough
-#   Colors:     tuish_fg/bg (0-7 basic, 8-15 bright, 16-255 palette,
-#               R:G:B truecolor, or 'default')
 #   Movement:   tuish_move_up/down/left/right
+#
+# Attributes and colors live in sgr.sh (tuish_sgr, tuish_fg/bg, tuish_style,
+# the *_seq builders). term.sh uses them internally for tuish_text.
 #
 # Dependencies: tui.sh (_tuish_write, tuish_begin/end/flush,
 #   tuish_show/hide_cursor, tuish_save/restore_cursor, tuish_reset_scroll);
-#   str.sh (_tuish_repeat, used by tuish_clear_region and tuish_text); ord.sh
-#   (_tuish_chr_27, used by the *_seq builders).
+#   str.sh (_tuish_repeat, used by tuish_clear_region and tuish_text);
+#   sgr.sh (_tuish_color_params, tuish_sgr); ord.sh (_tuish_chr_27, used by
+#   tuish_text to detect an existing SGR run).
 
 # ─── Drawing primitives ──────────────────────────────────────────
 
@@ -309,9 +309,6 @@ tuish_cursor ()
 		tuish_show_cursor
 	fi
 }
-tuish_scroll_region ()  { _tuish_write "\033[${1};${2}r"; }
-tuish_sgr ()            { _tuish_write "\033[${1}m"; }
-tuish_sgr_reset ()      { _tuish_write '\033[0m'; }
 tuish_altscreen_on ()   { _tuish_write '\033[?1049h'; }
 tuish_altscreen_off ()  { _tuish_write '\033[?1049l'; }
 tuish_scroll_up ()      { _tuish_write '\033[S'; }
@@ -321,107 +318,6 @@ tuish_scroll_down_n ()  { _tuish_write "\033[${1}T"; }
 tuish_newline ()        { _tuish_write '\n\r'; }
 tuish_clear_to_bol ()   { _tuish_write '\033[1K'; }
 
-# Text attributes
-tuish_bold ()           { _tuish_write '\033[1m'; }
-tuish_dim ()            { _tuish_write '\033[2m'; }
-tuish_italic ()         { _tuish_write '\033[3m'; }
-tuish_underline ()      { _tuish_write '\033[4m'; }
-tuish_blink ()          { _tuish_write '\033[5m'; }
-tuish_reverse ()        { _tuish_write '\033[7m'; }
-tuish_strikethrough ()  { _tuish_write '\033[9m'; }
-
-# Colors — one parser, two smart entry points. _tuish_color_params ROLE VALUE
-# sets _tuish_cparams to the SGR parameter fragment (no leading ';' or 'm').
-# ROLE is fg or bg. VALUE: '' (none), 0-7 basic, 8-15 bright, 16-255 palette,
-# R:G:B truecolor, or 'default' (reset just this role). Shared by tuish_fg/bg,
-# tuish_style, and draw.sh so the color grammar lives in exactly one place.
-_tuish_color_params ()
-{
-	case "$2" in
-		'')
-			_tuish_cparams='';;
-		default)
-			if test "$1" = fg; then _tuish_cparams=39; else _tuish_cparams=49; fi;;
-		*:*:*)
-			local _cp_t="${2#*:}"
-			if test "$1" = fg
-			then _tuish_cparams="38;2;${2%%:*};${_cp_t%%:*};${_cp_t#*:}"
-			else _tuish_cparams="48;2;${2%%:*};${_cp_t%%:*};${_cp_t#*:}"
-			fi;;
-		*)
-			if test "$1" = fg
-			then
-				if test "$2" -lt 8;    then _tuish_cparams="3$2"
-				elif test "$2" -lt 16; then _tuish_cparams="9$(($2 - 8))"
-				else _tuish_cparams="38;5;$2"
-				fi
-			else
-				if test "$2" -lt 8;    then _tuish_cparams="4$2"
-				elif test "$2" -lt 16; then _tuish_cparams="10$(($2 - 8))"
-				else _tuish_cparams="48;5;$2"
-				fi
-			fi;;
-	esac
-}
-tuish_fg ()             { _tuish_color_params fg "$1"; _tuish_write "\033[${_tuish_cparams}m"; }
-tuish_bg ()             { _tuish_color_params bg "$1"; _tuish_write "\033[${_tuish_cparams}m"; }
-
-# Combined style: tuish_style [bold] [dim] [italic] [underline] [reverse] [fg=N] [bg=N]
-# Emits a single SGR reset + combined sequence. Color accepts 0-7 (basic),
-# 8-15 (bright), 16-255 (256-palette), or R:G:B (truecolor).
-# Thin writer over tuish_style_seq (below) so the attribute grammar lives in
-# exactly one place; the raw-ESC TUISH_SEQ passes through _tuish_write's
-# printf/echo -ne unchanged (same as tuish_save_cursor's raw ESC in tui.sh).
-tuish_style ()          { tuish_style_seq "$@"; _tuish_write "$TUISH_SEQ"; }
-
-# ─── Sequence builders (batched, one-write rendering) ────────────
-# These build an SGR escape INTO the variable TUISH_SEQ instead of writing it.
-# A caller can then assemble a whole row (or segment) as ONE string —
-# `row="${row}${TUISH_SEQ}${glyph}"` — and emit it with a single tuish_print,
-# spending a *_seq call only when the colour/style CHANGES rather than one
-# tuish_fg/tuish_sgr call per cell. On the shell-WASM target (and any slow
-# interpreter) the per-frame function-call count is the dominant render cost,
-# so this is 3-4x faster for dense output than the per-cell writers.
-#
-# CRUCIAL: the sequence is built from the LITERAL ESC byte (_tuish_chr_27,
-# populated at ord.sh source time), NOT the string '\033'. A raw-ESC sequence
-# contains no backslash and no '%', so it survives BOTH tuish_print's
-# backslash/percent doubling (see tuish_print) AND _tuish_out's printf/echo
-# verbatim — which is what lets it be embedded inside a row string that also
-# carries arbitrary %/backslash-bearing text (e.g. an editor line). Building it
-# with '\033' would get double-escaped and render literally. Same rationale as
-# tuish_save_cursor's raw-ESC use (tui.sh). Colour grammar stays single-sourced
-# in _tuish_color_params; the hot per-cell writers (tuish_fg/tuish_sgr/...)
-# keep their direct one-call bodies, while tuish_style (above) — a cold,
-# multi-arg convenience — delegates to tuish_style_seq to avoid duplicating
-# the attribute grammar.
-TUISH_SEQ=''
-tuish_fg_seq ()         { _tuish_color_params fg "$1"; TUISH_SEQ="${_tuish_chr_27}[${_tuish_cparams}m"; }
-tuish_bg_seq ()         { _tuish_color_params bg "$1"; TUISH_SEQ="${_tuish_chr_27}[${_tuish_cparams}m"; }
-tuish_sgr_seq ()        { TUISH_SEQ="${_tuish_chr_27}[${1}m"; }
-tuish_sgr_reset_seq ()  { TUISH_SEQ="${_tuish_chr_27}[0m"; }
-tuish_style_seq ()
-{
-	local _s_seq='0'
-	local _s_fg='' _s_bg=''
-	while test $# -gt 0; do
-		case "$1" in
-			bold)          _s_seq="${_s_seq};1";;
-			dim)           _s_seq="${_s_seq};2";;
-			italic)        _s_seq="${_s_seq};3";;
-			underline)     _s_seq="${_s_seq};4";;
-			blink)         _s_seq="${_s_seq};5";;
-			reverse)       _s_seq="${_s_seq};7";;
-			strikethrough) _s_seq="${_s_seq};9";;
-			fg=*)          _s_fg="${1#*=}";;
-			bg=*)          _s_bg="${1#*=}";;
-		esac
-		shift
-	done
-	if test -n "$_s_fg"; then _tuish_color_params fg "$_s_fg"; _s_seq="${_s_seq};${_tuish_cparams}"; fi
-	if test -n "$_s_bg"; then _tuish_color_params bg "$_s_bg"; _s_seq="${_s_seq};${_tuish_cparams}"; fi
-	TUISH_SEQ="${_tuish_chr_27}[${_s_seq}m"
-}
 
 # ─── The caret's shape ───────────────────────────────────────────
 # DECSCUSR: 1=blink-block 2=block 3=blink-underline 4=underline 5=blink-bar 6=bar.
