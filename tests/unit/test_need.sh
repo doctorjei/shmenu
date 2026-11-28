@@ -30,7 +30,7 @@ if _msg=$(tuish_need no_such_module 2>&1); then _rc=0; else _rc=$?; fi
 assert_eq "$_rc" 1 'need: missing module fails'
 assert_contains "$_msg" 'module not found' 'need: missing module names the path'
 
-if _msg=$(tuish_need '../lib/palette' 2>&1); then _rc=0; else _rc=$?; fi
+if _msg=$(tuish_need 'bad/name' 2>&1); then _rc=0; else _rc=$?; fi
 assert_eq "$_rc" 1 'need: invalid module name fails'
 assert_contains "$_msg" 'invalid module name' 'need: invalid name is reported'
 

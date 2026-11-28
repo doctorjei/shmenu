@@ -22,7 +22,7 @@
 # VAL for tuish_fg/bg: 0-7 basic, 8-15 bright, 16-255 256-palette, R:G:B truecolor, or 'default'
 # (to reset a role). Unified grammar (_tuish_color_params) shared by tuish_fg/bg and tuish_style.
 #
-# Semantic role layer (lib/palette.sh: error/success/...) sits sits on top of these.
+# Semantic role layer (src/palette.sh: error/success/...) sits on top of these.
 #
 # Load guard: skip re-definition if already sourced.
 if test -n "${_tuish_sgr_loaded:-}"; then return 0; fi
