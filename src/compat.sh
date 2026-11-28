@@ -9,6 +9,7 @@
 #   Shell options    - set -euf, zsh POSIX compat unsetopt
 #   _tuish_printf   - 1 if printf is usable for output, 0 for mksh (use echo -ne)
 #   _tuish_out()    - raw terminal output (printf or echo -ne depending on shell)
+#   _tuish_tty_*    - terminal-mode save/raw/restore, shared with raw.sh
 #   alias local      - ksh93 compatibility (local → typeset)
 
 # ─── Shell options ───────────────────────────────────────────────
@@ -50,6 +51,49 @@ then
 		}
 	fi
 fi
+
+# ─── Terminal mode primitives ────────────────────────────────────
+# Shared terminal-mode enter/restore for tui.sh's device layer and raw.sh's
+# line-layer raw input. These do not trap signals or touch screen state; the
+# caller owns that.
+#
+# _tuish_tty_save  — snapshot stty (-g) into _tuish_tty_saved. Callers copy it
+#                    into their own state so two modules cannot clobber each
+#                    other.
+# _tuish_tty_raw   — enter raw mode: one stty call every build accepts, plus a
+#                    best-effort `discard undef`. busybox validates the whole
+#                    argument list before applying it, so a flag it lacks would
+#                    abort the entire call and silently leave the terminal
+#                    cooked.
+# _tuish_tty_restore SNAPSHOT — restore SNAPSHOT; fall back to the last saved
+#                    state, then `stty sane echo icanon`.
+
+_tuish_tty_saved=''
+
+_tuish_tty_save ()
+{
+	_tuish_tty_saved="$(stty -g 2>/dev/null)" || _tuish_tty_saved=''
+}
+
+_tuish_tty_raw ()
+{
+	stty raw -echo -ctlecho -isig -icanon -ixon -ixoff -tostop -ocrnl \
+		-icrnl -inlcr -igncr \
+		intr undef quit undef werase undef time 0 2>/dev/null || :
+	stty discard undef 2>/dev/null || :
+}
+
+_tuish_tty_restore ()
+{
+	if test -n "${1:-}" && stty "$1" 2>/dev/null
+	then return 0
+	fi
+	if test -n "$_tuish_tty_saved" && stty "$_tuish_tty_saved" 2>/dev/null
+	then return 0
+	fi
+	stty sane echo icanon 2>/dev/null || :
+	return 0
+}
 
 # ─── Making `local` mean local ───────────────────────────────────
 # On ksh93 the alias above is a lie, and it is the expensive kind.

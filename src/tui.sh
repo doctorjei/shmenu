@@ -1384,26 +1384,16 @@ _tuish_init_term ()
 	_tuish_held=''
 	_tuish_noinput=''
 
-	# Save and configure terminal
-	_tuish_previous_stty="$(stty -g)"
+	# Save and configure terminal (raw flags and the busybox caveat live in
+	# compat.sh's terminal-mode primitives).
+	_tuish_tty_save
+	_tuish_previous_stty=$_tuish_tty_saved
 	_tuish_initialized=1
 	trap '[ "${BASH_SUBSHELL:-${ZSH_SUBSHELL:-0}}" -eq 0 ] && { _tuish_exiting=1; tuish_fini; }' EXIT
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
 	trap 'exit 129' HUP
-	# NOTE: busybox stty validates the WHOLE argument list before applying any of
-	# it, and it has no `discard` control char — so a single `discard undef` makes
-	# the entire call fail and (with the 2>/dev/null) silently leave the terminal
-	# in cooked mode: echo on, canonical on, arrows echoing as ^[OA. On a dev box
-	# `stty` is GNU coreutils and accepts it, so this only bites a busybox-only
-	# system (the exact target for a shell-driven console distro). Keep the raw
-	# setup in one call every stty accepts; disable VDISCARD (Ctrl-O) as a
-	# best-effort follow-up. `raw` already clears IEXTEN, so VDISCARD is inert
-	# regardless — the second call is belt-and-suspenders where it is supported.
-	stty raw -echo -ctlecho -isig -icanon -ixon -ixoff -tostop -ocrnl \
-		-icrnl -inlcr -igncr \
-		intr undef quit undef werase undef time 0 2>/dev/null
-	stty discard undef 2>/dev/null || :
+	_tuish_tty_raw
 	_tuish_stty="$(stty -g)"
 
 	trap '_tuish_signal=resize; _tuish_precols=$TUISH_COLUMNS' WINCH 2>/dev/null || :
@@ -1619,14 +1609,9 @@ tuish_fini ()
 	# ESU to worry about — this only stops NEW ones.
 	_tuish_sync=0
 
-	# Restore stty: prefer the exact saved state so a faithful snapshot
-	# (e.g. IUTF8, and any terminal-specific flags) is preserved. Fall back
-	# to sane only if we never captured one (init aborted) or the restore
-	# fails — otherwise `stty sane` clobbers the just-restored original.
-	if test -n "${_tuish_previous_stty:-}" && stty "$_tuish_previous_stty" 2>/dev/null
-	then :
-	else stty sane echo icanon 2>/dev/null || :
-	fi
+	# Restore through the shared primitive (compat.sh), preserving the exact
+	# pre-init snapshot; it falls back to sane only if that restore fails.
+	_tuish_tty_restore "$_tuish_previous_stty"
 
 	# Drain stdin
 	while read -r -t'0.1' 2>/dev/null

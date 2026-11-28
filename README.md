@@ -73,7 +73,7 @@ is optional -- pick what you need:
 
 | Module        | Purpose                                         |
 |---------------|-------------------------------------------------|
-| `compat.sh`   | Shell normalization, portable output            |
+| `compat.sh`   | Shell normalization, portable output, terminal mode |
 | `ord.sh`      | ASCII lookup tables                             |
 | `tui.sh`      | Terminal lifecycle, traps, buffering, contexts  |
 | `term.sh`     | Cursor, text placement, clearing, scroll regions |

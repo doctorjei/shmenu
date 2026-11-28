@@ -155,7 +155,7 @@ only what your app needs.
 
 | Module        | Provides                                            | Depends on            |
 |---------------|-----------------------------------------------------|-----------------------|
-| `compat.sh`   | shell options, portable output, ksh93 `local` alias | --                    |
+| `compat.sh`   | shell options, portable output, ksh93 `local` alias, terminal-mode primitives | -- |
 | `ord.sh`      | ASCII ord/chr lookup tables                         | `compat.sh`           |
 | `tui.sh`      | terminal setup, teardown, traps, IO stubs, state, contexts | `compat.sh`    |
 | `term.sh`     | cursor, text placement, clearing, scroll regions    | `tui.sh`, `str.sh`, `sgr.sh`, `ord.sh` |
