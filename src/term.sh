@@ -59,9 +59,29 @@ tuish_vmove ()
 tuish_print ()
 {
 	local _p="$1"
-	case "$_p" in *'\'*) _p="${_p//\\/\\\\}";; esac
-	test $_tuish_printf -eq 1 && case "$_p" in *%*) _p="${_p//\%/%%}";; esac
-	_tuish_write "$_p"
+	if test "${_tuish_subst:-0}" -eq 1
+	then
+		case "$_p" in *'\'*) _p="${_p//\\/\\\\}";; esac
+		test $_tuish_printf -eq 1 && case "$_p" in *%*) _p="${_p//\%/%%}";; esac
+		_tuish_write "$_p"
+		return
+	fi
+	# POSIX sibling: rebuild the string, doubling '\' and (for printf) '%'.
+	local _p_rest=$_p _p_out='' _p_c
+	while test -n "$_p_rest"
+	do
+		_p_c=${_p_rest%"${_p_rest#?}"}
+		_p_rest=${_p_rest#?}
+		case "$_p_c" in
+			'\') _p_out="${_p_out}\\\\";;
+			'%') if test $_tuish_printf -eq 1
+			     then _p_out="${_p_out}%%"
+			     else _p_out="${_p_out}%"
+			     fi;;
+			*) _p_out="${_p_out}${_p_c}";;
+		esac
+	done
+	_tuish_write "$_p_out"
 }
 # _tuish_clip_avail COL  ->  _tuish_avail
 # TERMINAL COLUMNS drawable from logical COL rightward. The single clip authority:
@@ -314,6 +334,7 @@ tuish_cursor ()
 		tuish_show_cursor
 	fi
 }
+tuish_scroll_region ()  { _tuish_write "\033[${1};${2}r"; }
 tuish_altscreen_on ()   { _tuish_write '\033[?1049h'; }
 tuish_altscreen_off ()  { _tuish_write '\033[?1049l'; }
 tuish_scroll_up ()      { _tuish_write '\033[S'; }
