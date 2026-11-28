@@ -9,6 +9,9 @@
 if test -n "${_tuish_host_loaded:-}"; then return 0; fi
 _tuish_host_loaded=1
 
+# Dependencies (auto-sourced): tui, event.
+tuish_need tui event
+
 # src/host.sh - Hosting several live children in one event loop.
 # Source after tui.sh and event.sh (and keybind.sh, if the host binds keys).
 #

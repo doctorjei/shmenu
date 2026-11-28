@@ -16,15 +16,9 @@ Runs on **bash**, **zsh**, **ksh93**, **mksh**, and **busybox sh**.
 
 ```sh
 #!/bin/sh
-. ./src/compat.sh
-. ./src/ord.sh
-. ./src/tui.sh
-. ./src/sgr.sh
-. ./src/term.sh
-. ./src/str.sh
-. ./src/event.sh
-. ./src/hid.sh
-. ./src/keybind.sh
+_tuish_src_dir=./src
+. "$_tuish_src_dir/compat.sh"
+tuish_need term hid keybind
 
 _on_idle ()
 {
@@ -49,16 +43,9 @@ event handler boilerplate is needed.
 
 ```sh
 #!/bin/sh
-. ./src/compat.sh
-. ./src/ord.sh
-. ./src/tui.sh
-. ./src/sgr.sh
-. ./src/term.sh
-. ./src/str.sh
-. ./src/event.sh
-. ./src/hid.sh
-. ./src/viewport.sh
-. ./src/keybind.sh
+_tuish_src_dir=./src
+. "$_tuish_src_dir/compat.sh"
+tuish_need term event hid viewport keybind
 
 _count=0
 
@@ -123,7 +110,7 @@ tuish_run           main loop: read input -> parse -> dispatch bindings
 tuish_fini          restore terminal
 ```
 
-1. **Source** `src/compat.sh`, then `src/ord.sh`, then `src/tui.sh`, then any additional modules you need
+1. **Source** `src/compat.sh`, then `tuish_need` the modules you use; each pulls its own dependencies
 2. **Bind** events to actions with `tuish_bind`
 3. **Call** `tuish_init` (or `tuish_start` for the simple case)
 4. **Optionally** set a viewport mode with `tuish_viewport`
@@ -175,45 +162,45 @@ Modules that own per-app state (`draw.sh`, `hid.sh`, `viewport.sh`, `event.sh`,
 context -- one more reason `tui.sh` must be sourced before them. See
 [hosting.md](hosting.md).
 
-Always source `compat.sh` first, then `ord.sh`, then `tui.sh`. After that,
-order does not matter as long as dependencies are satisfied.
+Always source `compat.sh` first. Everything else can be loaded through
+`tuish_need`, which pulls a module's dependencies before the module body runs.
 
 ### Locating the modules
 
-There is no auto-import: the entry script sources each module it needs. When the
-script does not run from the directory containing `src/`, locate it once and
-source through `_tuish_src_dir` — the directory that holds the modules:
+Set `_tuish_src_dir` to the directory that holds the modules, then source
+`compat.sh` through it and name the modules you use:
 
 ```sh
 _dir="$(cd "$(dirname "$0")" && pwd)"
 _tuish_src_dir="${_dir}/../src"
 . "${_tuish_src_dir}/compat.sh"
-. "${_tuish_src_dir}/ord.sh"
-. "${_tuish_src_dir}/tui.sh"
+tuish_need term hid keybind
 ```
 
-- Set it before the first module is sourced; modules do not read it themselves.
+- Set it before the first `tuish_need` call. `tuish_need` resolves each module's
+  `_tuish_<name>_loaded` guard first, so an already-loaded module is never
+  re-sourced, and a missing one is pulled from `$_tuish_src_dir/<name>.sh`.
+- With `_tuish_src_dir` **unset**, `tuish_need` is in manual mode: it skips
+  unloaded modules and the caller's source order is the contract, exactly as
+  before automatic dependencies.
 - A **hosted** app skips its standalone preamble entirely — the host has already
   sourced the toolkit — so it neither sets nor needs `_tuish_src_dir`.
 - If `$0` is not a file path (`sh -c`, interactive, or a script found through
   `PATH`), the caller must set `_tuish_src_dir` explicitly.
 
-A minimal interactive app needs `compat.sh` + `ord.sh` + `tui.sh` + `str.sh` + `sgr.sh` + `term.sh` + `event.sh` + `hid.sh`.
-For a full-featured app, source all modules:
+A minimal interactive app needs `compat.sh`, then `tuish_need term hid keybind`
+(`term` pulls `tui`, `str`, `sgr`, and `ord`; `hid` pulls `event`). For a
+full-featured app:
 
 ```sh
-. ./src/compat.sh
-. ./src/ord.sh
-. ./src/tui.sh
-. ./src/sgr.sh
-. ./src/term.sh
-. ./src/event.sh
-. ./src/hid.sh
-. ./src/viewport.sh
-. ./src/str.sh
-. ./src/buf.sh
-. ./src/keybind.sh
+_tuish_src_dir=./src
+. "$_tuish_src_dir/compat.sh"
+tuish_need term event hid viewport keybind host draw canvas clip buf
 ```
+
+`raw.sh` is the one module nothing pulls incidentally. Source it explicitly when
+you need single-keystroke input; a module that is itself raw-input functionality
+may name it in its own `tuish_need`.
 
 ## Gotchas
 

@@ -2,6 +2,10 @@
 #
 # SPDX-License-Identifier: ISC
 
+# Load guard: skip re-initialization if already sourced (see tui.sh).
+if test -n "${_tuish_compat_loaded:-}"; then return 0; fi
+_tuish_compat_loaded=1
+
 # src/compat.sh - Shell compatibility layer
 # Source first, before any other module.  Do not execute directly.
 #
@@ -51,6 +55,61 @@ then
 		}
 	fi
 fi
+
+# ─── Module loading ──────────────────────────────────────────────
+# tuish_need MODULE... — ensure each named module is loaded, in the order
+# given. Setup-time dependency import, not lazy loading: a module calls it at
+# the top, after its own load guard, to pull what its functions need.
+#
+# The check is guard-first. If the module is already loaded (manually, by an
+# earlier pull, or by the caller), tuish_need does nothing. Only a missing
+# module is sourced, from $_tuish_src_dir/MODULE.sh.
+#
+# _tuish_src_dir unset means MANUAL MODE: the caller owns the source order and
+# has already loaded what it needs, exactly as before auto-sourcing. tuish_need
+# then skips missing modules rather than inventing a fatal error for scripts
+# that never opted into the handshake. With the directory set, auto-pull is
+# requested and a missing file is loud.
+#
+#   _tuish_src_dir="${_dir}/src"
+#   . "$_tuish_src_dir/compat.sh"
+#   tuish_need str box           # pulls ord for str; box is already there
+#
+# A module sets its guard before pulling its own dependencies, so a dependency
+# cycle cannot recurse. MODULE is a file stem ([A-Za-z0-9_]); compat.sh is never
+# pulled this way — it defines this helper and must be sourced first.
+tuish_need ()
+{
+	while test $# -gt 0
+	do
+		case "$1" in
+			''|*[!a-zA-Z0-9_]*)
+				printf 'tuish: invalid module name: %s\n' "$1" >&2
+				return 1 ;;
+		esac
+		# The name was validated above; this is one identifier.
+		if eval "test -n \"\${_tuish_$1_loaded:-}\""
+		then
+			shift
+			continue
+		fi
+		# Manual mode: no directory to pull from. The caller's order is the
+		# contract; a deps line is advisory, not an error.
+		if test -z "${_tuish_src_dir:-}"
+		then
+			shift
+			continue
+		fi
+		if ! test -f "${_tuish_src_dir}/$1.sh"
+		then
+			printf 'tuish: module not found: %s\n' "${_tuish_src_dir}/$1.sh" >&2
+			return 1
+		fi
+		. "${_tuish_src_dir}/$1.sh"
+		shift
+	done
+	return 0
+}
 
 # ─── Terminal mode primitives ────────────────────────────────────
 # Shared terminal-mode enter/restore for tui.sh's device layer and raw.sh's

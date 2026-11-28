@@ -2,13 +2,19 @@
 #
 # SPDX-License-Identifier: ISC
 
+# Load guard: skip re-definition if already sourced (see tui.sh).
+if test -n "${_tuish_raw_loaded:-}"; then return 0; fi
+_tuish_raw_loaded=1
+
 # src/raw.sh — raw input, a soft requirement.
 # Source after compat.sh.  Do not execute directly.
 #
 # Terminal-mode setup uses compat.sh's shared _tuish_tty_save/_raw/_restore
 # primitives, the same ones tui.sh's device layer uses.
 #
-# Sourcing this file OPTS IN to raw input. Sourced only if single-keystroke input is needed.
+# Sourcing this file OPTS IN to raw input. It is not pulled incidentally by
+# modules that merely could use it; a module whose own functionality is raw
+# input declares `tuish_need raw` at its top.
 #
 # Raw input degrades gracefully; its use requires acceptance of graceful functional downgrade.
 # Tier is decided once (here) at source time from compat.sh's cached flags with no re-probing:

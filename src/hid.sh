@@ -22,6 +22,10 @@
 if test -n "${_tuish_hid_loaded:-}"; then return 0; fi
 _tuish_hid_loaded=1
 
+# Dependencies (auto-sourced): event (which pulls tui), ord (code tables).
+# tui must be loaded before this module: its resolver overrides tui's stub.
+tuish_need event ord
+
 _tuish_held=''
 
 # Mouse press→release tracking is per-context.

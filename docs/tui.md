@@ -7,13 +7,13 @@ SPDX-License-Identifier: ISC
 # Core (tui.sh)
 
 Terminal setup, teardown, traps, and IO stubs. This is the required core
-module that manages the terminal lifecycle. Source `compat.sh` and `ord.sh`
-before this file.
+module that manages the terminal lifecycle. Source `compat.sh` first; `tui.sh`
+pulls `ord.sh` itself.
 
 ```sh
-. ./src/compat.sh
-. ./src/ord.sh
-. ./src/tui.sh
+_tuish_src_dir=./src
+. "$_tuish_src_dir/compat.sh"
+tuish_need tui
 ```
 
 ## Lifecycle

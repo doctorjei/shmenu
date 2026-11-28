@@ -5,6 +5,11 @@
 # Load guard: skip re-definition if already sourced (see tui.sh).
 if test -n "${_tuish_viewport_loaded:-}"; then return 0; fi
 _tuish_viewport_loaded=1
+
+# Dependencies (auto-sourced): tui (base stubs, contexts), term, ord.
+# tui first: this module overrides tui's _tuish_viewport_on_resize stub.
+tuish_need tui term ord
+
 # src/viewport.sh - Viewport modes (fullscreen, fixed, grow)
 # Optional module. Source after tui.sh and term.sh.
 #

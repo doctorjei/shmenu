@@ -5,6 +5,10 @@
 # Load guard: skip re-definition if already sourced (see tui.sh).
 if test -n "${_tuish_str_loaded:-}"; then return 0; fi
 _tuish_str_loaded=1
+
+# Dependencies (auto-sourced): ord (ASCII/UTF-8 tables).
+tuish_need ord
+
 # src/str.sh - String utilities and Unicode width
 # Optional module. Source after ord.sh.
 #

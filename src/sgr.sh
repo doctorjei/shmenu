@@ -28,6 +28,9 @@
 if test -n "${_tuish_sgr_loaded:-}"; then return 0; fi
 _tuish_sgr_loaded=1
 
+# Dependencies (auto-sourced): ord (the cached ESC byte and code tables).
+tuish_need ord
+
 if command -v _tuish_write >/dev/null 2>&1
 then _tuish_sgr_out=_tuish_write
 else _tuish_sgr_out=_tuish_out

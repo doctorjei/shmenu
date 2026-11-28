@@ -14,15 +14,9 @@ TUI toolkit written in pure portable shell script. No compilation, no subprocess
 
 ```sh
 #!/bin/sh
-. ./src/compat.sh
-. ./src/ord.sh
-. ./src/tui.sh
-. ./src/sgr.sh
-. ./src/term.sh
-. ./src/str.sh
-. ./src/event.sh
-. ./src/hid.sh
-. ./src/keybind.sh
+_tuish_src_dir=./src
+. "$_tuish_src_dir/compat.sh"
+tuish_need term hid keybind
 
 tuish_bind 'ctrl-w' 'tuish_quit'
 tuish_bind 'idle'   '_render'
@@ -68,8 +62,9 @@ tuish_start
 
 ## Modules
 
-Source `compat.sh` first, then `ord.sh`, then `tui.sh`. Everything else
-is optional -- pick what you need:
+Source `compat.sh` first, then load what you need. Each module pulls its own
+dependencies with `tuish_need`, so naming a top-level module is enough.
+Everything beyond the base is optional:
 
 | Module        | Purpose                                         |
 |---------------|-------------------------------------------------|
@@ -92,18 +87,24 @@ is optional -- pick what you need:
 | `host.sh`     | Hosting several live apps in one loop           |
 
 Entry scripts that do not run from the source directory should locate the modules
-once and source through that variable:
+once, set `_tuish_src_dir`, and let `tuish_need` resolve the rest:
 
 ```sh
 _dir="$(cd "$(dirname "$0")" && pwd)"
 _tuish_src_dir="${_dir}/../src"
 . "${_tuish_src_dir}/compat.sh"
-. "${_tuish_src_dir}/ord.sh"
-# ...
+tuish_need term hid keybind
 ```
 
-`_tuish_src_dir` is the directory containing the modules. A hosted app skips this
-entire preamble: its host has already sourced the toolkit.
+`tuish_need` checks each module's load guard first and sources only what is
+missing. With `_tuish_src_dir` unset it is a no-op for unloaded modules: that is
+**manual mode**, where the caller's own source order is the contract, exactly as
+before automatic dependencies. A hosted app skips this entire preamble: its host
+has already sourced the toolkit.
+
+`raw.sh` is the one opt-in module. Nothing pulls it incidentally; source it (or
+name it only from a module that is itself raw-input functionality) when you need
+single-keystroke input.
 
 ## Examples
 

@@ -22,6 +22,9 @@
 if test -n "${_tuish_event_loaded:-}"; then return 0; fi
 _tuish_event_loaded=1
 
+# Dependencies (auto-sourced): tui (device byte reader, contexts).
+tuish_need tui
+
 # ─── Redraw scheduling ────────────────────────────────────────────
 
 _tuish_redraw_requested=0

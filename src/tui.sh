@@ -53,6 +53,16 @@
 if test -n "${_tuish_tui_loaded:-}"; then return 0; fi
 _tuish_tui_loaded=1
 
+# Dependencies (auto-sourced): ord (ESC byte and code tables).
+tuish_need ord
+
+# sgr.sh chooses its output sink once, at source time. If it was sourced before
+# tui (line-layer use that later grew a screen stack), re-point it at the
+# buffered writer now so its output joins the frame instead of bypassing it.
+if test -n "${_tuish_sgr_loaded:-}"
+then _tuish_sgr_out=_tuish_write
+fi
+
 # ─── IO stubs (overridden by term.sh) ────────────────────────────
 # Minimal buffered-write and cursor primitives used by init/fini
 # and event.sh.  term.sh redefines these with the same behavior

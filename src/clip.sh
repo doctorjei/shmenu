@@ -5,6 +5,10 @@
 # Load guard: skip re-definition if already sourced (see tui.sh).
 if test -n "${_tuish_clip_loaded:-}"; then return 0; fi
 _tuish_clip_loaded=1
+
+# Dependencies (auto-sourced): tui (buffered writer), ord (byte tables).
+tuish_need tui ord
+
 # src/clip.sh - System clipboard (OSC 52)
 # Optional module. Source after tui.sh (for _tuish_write) and ord.sh (for the
 # byte tables).

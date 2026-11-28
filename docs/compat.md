@@ -23,6 +23,31 @@ Shell normalization and portable output. Source first, before any other module.
 - Provides `_tuish_out()` for raw terminal output (uses `printf` or `echo -ne`
   depending on shell)
 - Aliases `local` to `typeset` for ksh93 compatibility
+- Provides `tuish_need()` for dependency-driven module loading
+
+## Module Loading
+
+`tuish_need MODULE...` ensures each named module is loaded, in the order given.
+A module calls it at the top, after its own guard, to pull what its functions
+need; an entry script can call it too:
+
+```sh
+_tuish_src_dir=./src
+. "$_tuish_src_dir/compat.sh"
+tuish_need str box
+```
+
+- **Guard-first:** an already-loaded module (`_tuish_<name>_loaded`) is left
+  alone, so repeated pulls are cheap and manual sourcing stays valid.
+- **`_tuish_src_dir` set:** a missing module is sourced from
+  `$_tuish_src_dir/MODULE.sh`; a missing file is a loud error.
+- **`_tuish_src_dir` unset:** manual mode. Unloaded modules are skipped and the
+  caller's source order is the contract, exactly as before automatic
+  dependencies. This keeps old scripts working unchanged.
+- `MODULE` is a file stem (`[A-Za-z0-9_]`), not a path. `compat.sh` is never
+  pulled this way — it defines `tuish_need` and must be sourced first.
+- `raw.sh` is not pulled incidentally; a module that is itself raw-input
+  functionality may name it explicitly in its own `tuish_need`.
 
 ## Locale Handling
 
@@ -52,5 +77,6 @@ my_callback () {
 
 | Symbol          | Description                                                 |
 |-----------------|-------------------------------------------------------------|
+| `tuish_need()`  | Load modules on demand; guard-first, manual mode without `_tuish_src_dir` |
 | `_tuish_printf` | `1` if `printf` is usable for output, `0` for mksh          |
 | `_tuish_out()`  | Raw terminal output (printf or echo -ne depending on shell) |

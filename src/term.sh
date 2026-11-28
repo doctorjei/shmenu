@@ -5,6 +5,11 @@
 # Load guard: skip re-definition if already sourced (see tui.sh).
 if test -n "${_tuish_term_loaded:-}"; then return 0; fi
 _tuish_term_loaded=1
+
+# Dependencies (auto-sourced). tui first: sgr.sh chooses its output sink when
+# it is sourced, and the screen stack wants tui's buffered writer.
+tuish_need tui str sgr ord
+
 # src/term.sh - Terminal output and drawing primitives
 # Optional module. Source after tui.sh, str.sh and sgr.sh.
 #

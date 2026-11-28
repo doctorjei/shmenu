@@ -2,6 +2,10 @@
 #
 # SPDX-License-Identifier: ISC
 
+# Load guard: skip re-definition if already sourced (see tui.sh).
+if test -n "${_tuish_ord_loaded:-}"; then return 0; fi
+_tuish_ord_loaded=1
+
 # src/ord.sh - ASCII ord/chr lookup tables
 # Source after compat.sh.  Do not execute directly.
 #

@@ -7,6 +7,10 @@
 # Load guard: skip re-definition if already sourced (see tui.sh).
 if test -n "${_tuish_draw_loaded:-}"; then return 0; fi
 _tuish_draw_loaded=1
+
+# Dependencies (auto-sourced): term (which pulls tui, str, sgr, ord).
+tuish_need term str ord
+
 # src/draw.sh - Box drawing with style support, mixed-style junctions, viewport clipping
 # Optional module. Source after term.sh, str.sh and ord.sh.
 #
