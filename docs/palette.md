@@ -68,7 +68,8 @@ zero-escape floor.
 ## Appendix — droste expressibility check
 
 To confirm the surface is general enough, here is droste's installer palette
-(`installer/palette.sh`, 57 semantic atoms → 31 SGR strings) expressed on top of it.
+(the COLOR ATOMS block of `installer/ui.sh`, 57 semantic atoms → 31 SGR
+strings) expressed on top of it.
 This is a **validation example**, not the design spec. An atom listed before a `·`
 shares a role's exact shade; after a `·` it needs a `palette_set` (or a
 `tuish_style`/`tuish_sgr` call) to reproduce byte-for-byte.
