@@ -10,6 +10,13 @@ TUISH_SCRIPT="${TUISH_SCRIPT:-$(cd "$(dirname "$0")/.." && pwd)/lib/event_echo.s
 TUISH_SHELL="${TUISH_SHELL:-bash}"
 TUISH_SESSION="tuish_test_$$"
 
+# Run against a private tmux server. A server shared with the operator's own
+# session clamps new sessions to the attached client's size (49x22 here), so
+# every capture missed the 80x24 fixtures. A private socket starts fresh and
+# the -x/-y sizes are real; it also keeps tests out of the operator's session.
+TUISH_TMUX_SOCK="${TUISH_TMUX_SOCK:-tuish-test-$$}"
+tmux () { command tmux -L "$TUISH_TMUX_SOCK" "$@"; }
+
 start_tuish_session () {
 	# Note: $TUISH_SHELL is intentionally unquoted to support multi-word
 	# commands like "busybox sh"
