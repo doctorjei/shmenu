@@ -1248,9 +1248,17 @@ _tuish_init_io ()
 1
 _TUISH_RK
 	then
+		# A read that reports a timeout can still have taken the byte: the
+		# timeout and the input race inside the builtin, so the failure status
+		# arrives with the byte already stored. Discarding it drops a
+		# keystroke. Clear the variable first so a stale byte cannot pass for a
+		# fresh one, then treat "the variable holds something" as success. See
+		# _tuish_get_byte's bash sibling for the observed race.
 		_tuish_get_byte ()
 		{
-			IFS= read -r -k1 -u0 ${@:-} _tuish_byte 2>/dev/null || return 1
+			_tuish_byte=''
+			IFS= read -r -k1 -u0 ${@:-} _tuish_byte 2>/dev/null && return 0
+			test -n "$_tuish_byte"
 		}
 		# Poll for input up to TUISH_IDLE_TIMEOUT, in <=30ms chunks: zsh defers
 		# signals (traps) inside the read builtin, so each chunk boundary is a
@@ -1263,7 +1271,9 @@ _TUISH_RK
 			local _i=$_tuish_idle_chunks
 			while test $_i -gt 0
 			do
+				_tuish_byte=''
 				IFS= read -r -k1 -u0 $_tuish_idle_chunk _tuish_byte 2>/dev/null && return 0
+				test -n "$_tuish_byte" && return 0
 				_i=$((_i - 1))
 			done
 			eval "$(:)" 2>/dev/null
@@ -1276,9 +1286,15 @@ _TUISH_RK
 1
 _TUISH_RN
 	then
+		# bash (observed 5.2) can store the byte AND report the timeout that
+		# raced it: status 142 with _tuish_byte already holding the character.
+		# The byte is real — it is no longer in the tty — so the caller must
+		# see it. Clearing first keeps a stale value from masquerading as input.
 		_tuish_get_byte ()
 		{
-			IFS= read -r -d '' -n 1 ${@:-} _tuish_byte 2>/dev/null || return 1
+			_tuish_byte=''
+			IFS= read -r -d '' -n 1 ${@:-} _tuish_byte 2>/dev/null && return 0
+			test -n "$_tuish_byte"
 		}
 		_tuish_idle_wait ()
 		{
