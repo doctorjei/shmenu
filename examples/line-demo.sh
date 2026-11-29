@@ -11,10 +11,12 @@
 #
 # Run from any POSIX shell:  sh examples/line-demo.sh
 
+#@bundle
 _dir="$(cd "$(dirname "$0")" && pwd)"
 _tuish_src_dir="${_dir}/../src"
 . "$_tuish_src_dir/compat.sh"
 tuish_need sgr box palette
+#@bundle-end
 
 # ─── Title: a box, colored through the palette's `heading` role ──
 tuish_box 'shmenu' 'a line-based UI toolkit'

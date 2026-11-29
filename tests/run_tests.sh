@@ -20,7 +20,9 @@ run_test () {
 
 	if test "$test_type" = "unit"
 	then
-		result=$($shell "$test_file" 2>&1) || :
+		# TUISH_TEST_SHELL lets a suite invoke things under the same shell it
+		# is being run in (test_bundle.sh builds and runs artifacts that way).
+		result=$(TUISH_TEST_SHELL="$shell" $shell "$test_file" 2>&1) || :
 	else
 		result=$(TUISH_SHELL="$shell" bash "$test_file" 2>&1) || :
 	fi

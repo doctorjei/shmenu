@@ -1,0 +1,164 @@
+#!/bin/sh
+
+# SPDX-FileCopyrightText: 2026 Jei Blanchard <jjb@eng.ufl.edu>
+#
+# SPDX-License-Identifier: ISC
+
+# Unit tests for scripts/bundle.sh — the single-file bundler.
+#
+# The artifact is the subject, so these bundle the real line-layer demos, run
+# BUNDLED and UNBUNDLED under the shell in the test matrix, and compare the
+# bytes. The error paths matter as much as the happy one: the bundler's whole
+# job is to fail loudly when it cannot account for a line.
+
+set -euf
+
+TESTS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+. "$TESTS_DIR/lib/test_framework.sh"
+
+BUNDLER="$TESTS_DIR/../scripts/bundle.sh"
+EXAMPLES="$TESTS_DIR/../examples"
+# run_tests.sh sets this; direct runs default to the platform sh.
+SH_CMD="${TUISH_TEST_SHELL:-sh}"
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+printf 'Unit tests: single-file bundler (%s)\n' "$SH_CMD"
+
+# Bundle $@ into $TMP/out; status in $st, diagnostics in $TMP/err.
+_bundle ()
+{
+	$SH_CMD "$BUNDLER" "$@" > "$TMP/out" 2> "$TMP/err"
+}
+_status ()
+{
+	if _bundle "$@"
+	then st=0
+	else st=$?
+	fi
+}
+_same ()
+{
+	if cmp -s "$1" "$2"
+	then printf yes
+	else printf no
+	fi
+}
+
+# ─── line-demo: builds, keeps its header, runs identically ───────────────────
+
+_status "$EXAMPLES/line-demo.sh"
+assert_eq "$st" 0 "line-demo: bundles"
+assert_eq "$(cat "$TMP/err")" "" "line-demo: silent on success"
+test -s "$TMP/out" && out_state=nonempty || out_state=empty
+assert_eq "$out_state" "nonempty" "line-demo: emits an artifact"
+cp "$TMP/out" "$TMP/line.sh"
+
+assert_eq "$(head -n 1 "$TMP/line.sh")" "#!/bin/sh" "line-demo: shebang first"
+case "$(sed -n '2p' "$TMP/line.sh")" in
+	*'bundled by scripts/bundle.sh'*) prov=yes ;;
+	*) prov=no ;;
+esac
+assert_eq "$prov" "yes" "line-demo: provenance on line 2"
+case "$(cat "$TMP/line.sh")" in
+	*'#@bundle'*) markers=left ;;
+	*) markers=gone ;;
+esac
+assert_eq "$markers" "gone" "line-demo: no bundle markers survive"
+# No source of a FIXED module path survives. compat.sh's own tuish_need body
+# sources "$1.sh" and must stay; it is guarded by the emptied _tuish_src_dir.
+if grep -qE '^[[:space:]]*\.[[:space:]]+"?[$]\{?_tuish_src_dir\}?/[A-Za-z0-9_]+\.sh' "$TMP/line.sh"
+then sourced=left
+else sourced=gone
+fi
+assert_eq "$sourced" "gone" "line-demo: no module source lines survive"
+
+if $SH_CMD -n "$TMP/line.sh" 2>/dev/null
+then parses=yes
+else parses=no
+fi
+assert_eq "$parses" "yes" "line-demo: artifact parses"
+
+$SH_CMD "$EXAMPLES/line-demo.sh" > "$TMP/line-orig.out" 2>&1 || :
+$SH_CMD "$TMP/line.sh" > "$TMP/line-bundled.out" 2>&1 || :
+assert_eq "$(_same "$TMP/line-orig.out" "$TMP/line-bundled.out")" "yes" \
+	"line-demo: bundled output is byte-identical"
+
+# Each module appears once (its load variable is set once).
+for _m in compat sgr box palette
+do
+	n=$(grep -c "^_tuish_${_m}_loaded=1" "$TMP/line.sh" || :)
+	assert_eq "$n" 1 "line-demo: $_m included exactly once"
+done
+
+# ─── form-demo: the same, through the prompt layer ───────────────────────────
+
+_status "$EXAMPLES/form-demo.sh"
+assert_eq "$st" 0 "form-demo: bundles"
+cp "$TMP/out" "$TMP/form.sh"
+
+printf 'p\n' | $SH_CMD "$EXAMPLES/form-demo.sh" > "$TMP/form-orig.out" 2>&1 || :
+printf 'p\n' | $SH_CMD "$TMP/form.sh" > "$TMP/form-bundled.out" 2>&1 || :
+assert_eq "$(_same "$TMP/form-orig.out" "$TMP/form-bundled.out")" "yes" \
+	"form-demo: bundled output is byte-identical"
+n=$(grep -c '^_tuish_form_loaded=1' "$TMP/form.sh" || :)
+assert_eq "$n" 1 "form-demo: form module included exactly once"
+
+# ─── Closed-list failure paths: refuse, say why, emit nothing ────────────────
+
+printf '#!/bin/sh\necho hi\n' > "$TMP/nomarker.sh"
+_status "$TMP/nomarker.sh"
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" "yes" "no marker: refused"
+assert_eq "$(cat "$TMP/out")" "" "no marker: no partial artifact"
+case "$(cat "$TMP/err")" in
+	*"#@bundle"*) said=yes ;;
+	*) said=no ;;
+esac
+assert_eq "$said" "yes" "no marker: names the missing marker"
+
+printf '#!/bin/sh\n#@bundle\nfoo bar\n#@bundle-end\necho hi\n' > "$TMP/badstmt.sh"
+_status "$TMP/badstmt.sh"
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" "yes" "unknown statement: refused"
+case "$(cat "$TMP/err")" in
+	*'foo bar'*) said=yes ;;
+	*) said=no ;;
+esac
+assert_eq "$said" "yes" "unknown statement: names the line"
+
+printf '#!/bin/sh\n#@bundle\n. "$_tuish_src_dir/nope.sh"\n#@bundle-end\necho hi\n' > "$TMP/nomod.sh"
+_status "$TMP/nomod.sh"
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" "yes" "missing module: refused"
+
+printf '#!/bin/sh\n#@bundle\n. "$_tuish_src_dir/sgr.sh"\n#@bundle-end\nx=$x\n' > "$TMP/dyn.sh"
+printf '#!/bin/sh\n#@bundle\n. "$_tuish_src_dir/sgr.sh"\n#@bundle-end\n. "$_tuish_src_dir/$x.sh"\n' > "$TMP/dyn.sh"
+_status "$TMP/dyn.sh"
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" "yes" "dynamic source in body: refused"
+
+# A cycle needs its own module tree plus a compat (every bundle needs one).
+mkdir -p "$TMP/cyc"
+printf 'if test -n "${_tuish_compat_loaded:-}"; then return 0; fi\n_tuish_compat_loaded=1\ntuish_need ()\n{\n\t:\n}\n' > "$TMP/cyc/compat.sh"
+printf 'if test -n "${_tuish_a_loaded:-}"; then return 0; fi\n_tuish_a_loaded=1\ntuish_need b\n' > "$TMP/cyc/a.sh"
+printf 'if test -n "${_tuish_b_loaded:-}"; then return 0; fi\n_tuish_b_loaded=1\ntuish_need a\n' > "$TMP/cyc/b.sh"
+printf '#!/bin/sh\n#@bundle\n. "$_tuish_src_dir/a.sh"\n#@bundle-end\n:\n' > "$TMP/cyc/app.sh"
+_status --src "$TMP/cyc" "$TMP/cyc/app.sh"
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" "yes" "dependency cycle: refused"
+case "$(cat "$TMP/err")" in
+	*cycle*) said=yes ;;
+	*) said=no ;;
+esac
+assert_eq "$said" "yes" "dependency cycle: says so"
+
+# A body that loads another module pulls it into the closure.
+printf '#!/bin/sh\n#@bundle\n. "$_tuish_src_dir/box.sh"\n#@bundle-end\ntuish_need palette\n' > "$TMP/bodyneed.sh"
+_status "$TMP/bodyneed.sh"
+assert_eq "$st" 0 "body tuish_need: accepted"
+n=$(grep -c '^_tuish_palette_loaded=1' "$TMP/out" || :)
+assert_eq "$n" 1 "body tuish_need: module is in the closure"
+
+test_summary

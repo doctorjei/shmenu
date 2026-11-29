@@ -11,10 +11,12 @@
 #
 #   printf 'p\n' | sh examples/form-demo.sh
 
+#@bundle
 _dir="$(cd "$(dirname "$0")" && pwd)"
 _tuish_src_dir="${_dir}/../src"
 . "$_tuish_src_dir/compat.sh"
 tuish_need form
+#@bundle-end
 
 tuish_section 'Network' intro
 tuish_sub 'How should the box reach the network?'
