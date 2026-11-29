@@ -134,11 +134,13 @@ handler with `tuish_on_event _my_handler`. See
 
 ## Module System
 
-`compat.sh`, `ord.sh`, and `tui.sh` are the required modules. `compat.sh`
-provides shell normalization (`set -euf`, locale, output primitives),
-`ord.sh` provides ASCII lookup tables, and `tui.sh` provides terminal
-setup/teardown, traps, and IO stubs. Everything else is optional -- source
-only what your app needs.
+For the full-screen toolkit, `compat.sh`, `ord.sh`, and `tui.sh` are the
+required modules. `compat.sh` provides shell normalization (`set -euf`,
+locale, output primitives), `ord.sh` provides ASCII lookup tables, and
+`tui.sh` provides terminal setup/teardown, traps, and IO stubs. The line
+layer (`box`, `palette`, `prompt`, `form`) needs only `compat.sh` — the
+modules pull the rest with `tuish_need` and never touch `tui`/`term`.
+Everything else is optional -- source only what your app needs.
 
 | Module        | Provides                                            | Depends on            |
 |---------------|-----------------------------------------------------|-----------------------|
@@ -156,6 +158,10 @@ only what your app needs.
 | `keybind.sh`  | key binding dispatch                                | `ord.sh`              |
 | `clip.sh`     | system clipboard (OSC 52), base64                   | `tui.sh`, `ord.sh`    |
 | `draw.sh`     | box drawing                                         | `term.sh`, `str.sh`, `ord.sh` |
+| `box.sh`      | line-based boxes (printable strings)                | `ord.sh`, `str.sh`    |
+| `palette.sh`  | semantic color roles, re-themable                   | --                    |
+| `prompt.sh`   | line prompts: choice, yes/no, text, path            | `palette.sh`          |
+| `form.sh`     | line forms: sections, questions, status rows        | `box.sh`, `prompt.sh`, `palette.sh` |
 
 Modules that own per-app state (`draw.sh`, `hid.sh`, `viewport.sh`, `event.sh`,
 `keybind.sh`) register it with `tui.sh` so it can be saved and restored per
@@ -261,6 +267,10 @@ for details.
 - [HID (hid.sh)](hid.md) -- every event tui.sh can produce
 - [Viewport Modes (viewport.sh)](viewport.md) -- fullscreen, fixed, grow
 - [Box Drawing (draw.sh)](draw.md) -- styles, junctions, clipping
+- [Palette (palette.sh)](palette.md) -- semantic roles, re-theming
+- [Prompts (prompt.sh)](prompt.md) -- choice, yes/no, text, path, backends
+- [Forms (form.sh)](form.md) -- sections, questions, status rows
+- [Bundling](bundling.md) -- inlining modules into one app file
 - [String Utilities (str.sh)](str.md) -- Unicode width, substrings
 - [Line Buffer (buf.sh)](buf.md) -- indexed line storage
 - [Key Bindings (keybind.sh)](keybind.md) -- declarative event dispatch

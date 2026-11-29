@@ -106,7 +106,9 @@ tuish_question_ask
 
 The begin arguments are in `tuish_prompt`'s order (`SUFFIX` before
 `DEFAULT_ENTRY`). `begin` resets the block; `preamble` and `item` accumulate;
-`ask` renders and reads, then deactivates the block.
+`ask` renders and reads, then deactivates the block. `INVALID_MSG` follows
+`tuish_prompt`: printed to stderr on invalid input, and an explicitly empty
+value suppresses it (silent re-prompt).
 
 The **option string is the source of truth**, exactly as in `tuish_prompt`.
 `OPTIONS` accepts either grammar: the key run (`'bph'`) or labeled

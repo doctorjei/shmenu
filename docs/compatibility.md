@@ -33,6 +33,16 @@ satisfies these requirements:
 - `term.sh` requires `str.sh` (for `_tuish_repeat`) and `sgr.sh` (for SGR/color primitives)
 - `viewport.sh` requires `term.sh` and `event.sh`
 - `draw.sh` requires `term.sh` and `str.sh`
+- `box.sh` requires `ord.sh` and `str.sh`
+- `prompt.sh` requires `palette.sh`
+- `form.sh` requires `box.sh`, `prompt.sh`, and `palette.sh`
+
+`palette.sh` is standalone. The line-layer modules (`box`, `palette`, `prompt`,
+`form`) never touch `tui.sh` or `term.sh`; their prompts read a line from
+stdin. `prompt.sh` adds a bash-only readline backend (arrows, TAB, path
+completion) that is selected automatically only when stdin is a terminal and
+the palette is on; every other shell — and every captured run — uses the line
+backend. The readline probe is `_tuish_readline` in `compat.sh`.
 
 `hl.sh` and `md.sh` are the exceptions to the rule above: both are **standalone**
 and require nothing at all, not even `compat.sh`. `md.sh` uses `hl.sh` when it is

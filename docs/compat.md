@@ -20,6 +20,11 @@ Shell normalization and portable output. Source first, before any other module.
 - Sets `LC_ALL=C` and `LC_CTYPE=C` for consistent byte handling across
   all shells (saves original locale values for UTF-8 detection by other modules)
 - Detects whether `printf` is usable for output (`_tuish_printf` flag)
+- Probes shell features once at source time and caches them as `_tuish_*`
+  flags (`_tuish_stty`, `_tuish_read_n/_k/_s/_t`, `_tuish_readline`,
+  `_tuish_local`, `_tuish_pipefail`, `_tuish_substr`, `_tuish_subst`,
+  `_tuish_test`, `_tuish_arith`); modules read the flags instead of
+  re-probing
 - Provides `_tuish_out()` for raw terminal output (uses `printf` or `echo -ne`
   depending on shell)
 - Aliases `local` to `typeset` for ksh93 compatibility
@@ -79,4 +84,5 @@ my_callback () {
 |-----------------|-------------------------------------------------------------|
 | `tuish_need()`  | Load modules on demand; guard-first, manual mode without `_tuish_src_dir` |
 | `_tuish_printf` | `1` if `printf` is usable for output, `0` for mksh          |
+| `_tuish_readline` | `1` if bash's `read -e` plus `bind` is available (prompt backend) |
 | `_tuish_out()`  | Raw terminal output (printf or echo -ne depending on shell) |

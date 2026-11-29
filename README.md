@@ -82,9 +82,14 @@ Everything beyond the base is optional:
 | `keybind.sh`  | Declarative event-to-action dispatch            |
 | `clip.sh`     | System clipboard (OSC 52)                       |
 | `draw.sh`     | Box drawing with styles and junctions           |
+| `box.sh`      | Line-based boxes as printable strings           |
+| `palette.sh`  | Semantic color roles, re-themable               |
+| `prompt.sh`   | Line prompts: choice, yes/no, text, path        |
+| `form.sh`     | Line forms: sections, questions, status rows    |
 | `hl.sh`       | Generic code highlighting (standalone)          |
 | `md.sh`       | Markdown to a record stream (standalone)        |
 | `host.sh`     | Hosting several live apps in one loop           |
+| `raw.sh`      | Opt-in raw input (line / single-key / full)     |
 
 Entry scripts that do not run from the source directory should locate the modules
 once, set `_tuish_src_dir`, and let `tuish_need` resolve the rest:
@@ -117,6 +122,8 @@ bash examples/canvas_demo.sh  # Two independently scrollable clipped panels
 bash examples/debug.sh        # Live event inspector
 bash examples/width.sh        # Unicode width ACID test
 bash examples/slow_menu.sh    # Streaming output in a grow viewport
+sh examples/line-demo.sh      # Line layer: boxes, palette, prompts (feed an answer)
+sh examples/form-demo.sh      # Line form: section, question, prompt
 ```
 
 Each is **dual-mode**: run it standalone, or source it from another tuish app
@@ -134,6 +141,10 @@ editor, and what the website does with all of them.
 - [Viewport Modes (viewport.sh)](docs/viewport.md) -- fullscreen, fixed, grow
 - [Hosting and Contexts](docs/hosting.md) -- one app inside another, cooperative multi-app loops
 - [Box Drawing (draw.sh)](docs/draw.md) -- styles, junctions, clipping
+- [Palette (palette.sh)](docs/palette.md) -- semantic roles, re-theming
+- [Prompts (prompt.sh)](docs/prompt.md) -- choice, yes/no, text, path, backends
+- [Forms (form.sh)](docs/form.md) -- sections, questions, status rows
+- [Bundling](docs/bundling.md) -- inlining modules into one app file
 - [String Utilities (str.sh)](docs/str.md) -- Unicode width, substrings
 - [Line Buffer (buf.sh)](docs/buf.md) -- indexed line storage
 - [Key Bindings (keybind.sh)](docs/keybind.md) -- declarative event dispatch
