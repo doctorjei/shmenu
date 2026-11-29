@@ -77,10 +77,46 @@ provenance stamp on line 2. The body below the end marker is untouched.
 
 ## Limits
 
-- No compression. The minimal core has no `gzip`; a gated self-decompressing
-  wrapper remains a possible bonus.
+- No compression inside the bundle itself. `scripts/pack.sh` (below) is the
+  delivery-stage size reducer; `gzip` is not in the minimal core, so an artifact
+  must not depend on it.
 - App-local sources (a `.` line outside the module set) cannot be bundled and
   are refused rather than left dangling.
 - A full-screen app's `if -z "${_tuish_tui_loaded:-}"` wrapper can sit inside
   the region, but flags set by its branches (for example `_ed_standalone`) must
   be re-set below `#@bundle-end`, because the region is discarded.
+
+## Packing (`scripts/pack.sh`)
+
+A bundle is a source artifact; `pack.sh` produces a delivery artifact. It is
+not a compressor in the gzip sense — there is no Huffman coding and no
+back-references, because `sed` cannot decode those. It is minification plus a
+generated substitution table, decodable with `cat` and `sed` alone:
+
+```sh
+sh scripts/pack.sh apps/installer.sh > installer-packed.sh
+```
+
+1. **Strip** (the default). Full-line comments and blank lines are dropped
+   unless they are inside a here-document body, a multi-line quoted string, or
+   a line continued from the previous one. The output is a plain script — no
+   wrapper, so parse-time aliases (such as compat.sh's ksh `local=typeset`)
+   behave exactly as in the source.
+2. **Match** (`NTOK_MAX=23`). The most valuable word tokens in the stripped
+   payload (word characters only, so no `sed` escaping is needed) are replaced
+   by single inert control bytes. The table is generated from the payload,
+   never guessed. This needs a wrapper: the payload is kept in a quoted
+   here-document, decoded with `sed -e "$_shmenu_sed"`, and eval'd. The wrapper
+   defines the ksh `local` alias before the eval, because an alias is parse-time
+   and the whole payload is parsed before it runs. Piped execution
+   (`cat packed.sh | sh`) still works, and the artifact still parses.
+
+Measured on droste's `droste-setup.sh` (514,771 B): strip 196,919 B (61.7%
+off); strip+match 179,266 B (65.2% off); `gzip -9` 181,551 B (64.7%) — the
+packed artifact is smaller than gzip's and needs no decompressor. Both modes'
+full `--dry-run` transcripts are byte-identical to the original's, and both
+work on all six target shells.
+
+The build checks are the contract: the stripped payload parses under the
+interpreter its shebang names; the dictionary round-trip is byte-exact; the
+artifact parses; success is silent and stdout is the only output.
