@@ -175,6 +175,35 @@ if _err=$(tuish_question_item y 'Yes' 2>&1); then _rc=0; else _rc=$?; fi
 assert_eq "$_rc" 1 'non-choice: items rejected'
 assert_contains "$_err" 'only for choice' 'non-choice: item message'
 
+# ─── Question: labeled OPTIONS render the prose cluster ──────────
+tuish_question_begin 'Start servers' 'y:es n:o c:ase-by-case' '? ' 1
+tuish_question_ask >"$_tmp" 2>&1 <<'EOF'
+y
+EOF
+assert_eq "$TUISH_PROMPT_CHOICE" y 'labeled: choice is the key'
+assert_eq "$(cat "$_tmp")" '  Start servers [y]es, [N]o, or [c]ase-by-case? ' \
+	'labeled: prose cluster from the form question'
+
+# Item letters are tested against the KEYS, never the labels: 'a' and 'e'
+# occur inside "case-by-case" / "yes" but are not options.
+tuish_question_begin 'Pick' 'y:es n:o c:ase-by-case'
+if _err=$(tuish_question_item a 'Alpha' 2>&1); then _rc=0; else _rc=$?; fi
+assert_eq "$_rc" 1 'labeled: letter in a label is not an option'
+assert_contains "$_err" 'not in OPTIONS' 'labeled: membership message'
+tuish_question_item c 'Case-by-case'
+tuish_question_ask >"$_tmp" 2>&1 <<'EOF'
+c
+EOF
+assert_eq "$TUISH_PROMPT_CHOICE" c 'labeled: item answer'
+assert_eq "$TUISH_QUESTION_LABEL" 'Case-by-case' 'labeled: item label mapped'
+assert_eq "$(cat "$_tmp")" '  [c]Case-by-case
+  Pick [Y]es, [n]o, or [c]ase-by-case: ' 'labeled: row then prose cluster'
+
+tuish_question_begin 'Pick' 'yy:es'
+if _err=$(tuish_question_item y 'Yes' 2>&1); then _rc=0; else _rc=$?; fi
+assert_eq "$_rc" 1 'labeled: malformed OPTIONS refused'
+assert_contains "$_err" 'malformed OPTIONS' 'labeled: malformed OPTIONS message'
+
 # ─── Validation ──────────────────────────────────────────────────
 if _err=$(tuish_question_begin 'Pick' '' 2>&1); then _rc=0; else _rc=$?; fi
 assert_eq "$_rc" 1 'validation: empty options rejected'

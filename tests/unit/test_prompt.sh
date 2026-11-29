@@ -113,6 +113,71 @@ q
 EOF
 assert_eq "$TUISH_PROMPT_RESULT" quit 'path: quit applies'
 
+# ── labeled / prose cluster (ask_ync) ────────────────────────────
+tuish_ask_ync 'Start servers' 1 >"$_tmp" 2>&1 <<'EOF'
+c
+EOF
+assert_eq "$TUISH_PROMPT_RESULT" choice 'ync: result'
+assert_eq "$TUISH_PROMPT_CHOICE" c 'ync: letter'
+assert_eq "$(cat "$_tmp")" '  Start servers: [y]es, [N]o, or [c]ase-by-case? ' \
+	'ync: droste render, default capitalised'
+
+tuish_ask_ync 'Start' 0 >"$_tmp" 2>&1 <<'EOF'
+yes
+EOF
+assert_eq "$TUISH_PROMPT_CHOICE" y 'ync: whole word accepted'
+
+tuish_ask_ync 'Start' 0 >"$_tmp" 2>&1 <<'EOF'
+no
+EOF
+assert_eq "$TUISH_PROMPT_CHOICE" n 'ync: whole word no'
+
+# droste accepts the label alone ("case"); the layer accepts any prefix of the
+# displayed word, so that and the full word both land.
+tuish_ask_ync 'Start' 0 >"$_tmp" 2>&1 <<'EOF'
+case
+EOF
+assert_eq "$TUISH_PROMPT_CHOICE" c 'ync: label prefix accepted'
+
+tuish_ask_ync 'Start' 0 >"$_tmp" 2>&1 <<'EOF'
+CASE-BY-CASE
+EOF
+assert_eq "$TUISH_PROMPT_CHOICE" c 'ync: full word, case-insensitive'
+
+tuish_ask_ync 'Start' 1 >"$_tmp" 2>&1 <<'EOF'
+
+EOF
+assert_eq "$TUISH_PROMPT_CHOICE" n 'ync: empty takes the default (index 1)'
+
+tuish_ask_ync 'Start' 0 >"$_tmp" 2>&1 <<'EOF'
+zzz
+c
+EOF
+assert_eq "$TUISH_PROMPT_CHOICE" c 'ync: invalid then valid'
+assert_contains "$(cat "$_tmp")" 'Please answer y, n or c' 'ync: invalid message'
+
+tuish_ask_ync 'Start' 0 >"$_tmp" 2>&1 <<'EOF'
+quit
+EOF
+assert_eq "$TUISH_PROMPT_RESULT" quit 'ync: quit wins'
+
+# The grammar is general: any KEY:LABEL spec renders the same way.
+tuish_prompt 'Pick' 'a:lpha b:eta' ': ' 1 1 'Invalid' >"$_tmp" 2>&1 <<'EOF'
+b
+EOF
+assert_eq "$TUISH_PROMPT_CHOICE" b 'labeled: custom spec, key'
+assert_eq "$(cat "$_tmp")" '  Pick [a]lpha, or [B]eta: ' 'labeled: custom spec render'
+
+tuish_prompt 'Pick' 'a:lpha b:eta' ': ' 0 1 'Invalid' >"$_tmp" 2>&1 <<'EOF'
+a
+EOF
+assert_eq "$TUISH_PROMPT_CHOICE" a 'labeled: custom spec first key'
+
+# A malformed token (key not one character) is refused, not rendered.
+if _err=$(tuish_prompt 'Pick' 'yy:es' 2>&1 >"$_tmp"); then _rc=0; else _rc=$?; fi
+assert_eq "$_rc" 1 'labeled: malformed spec refused'
+assert_contains "$_err" 'malformed OPTIONS' 'labeled: malformed spec message'
+
 # ── indent is settable ───────────────────────────────────────────
 TUISH_PROMPT_INDENT=''
 tuish_ask_text 'Name' >"$_tmp" 2>&1 <<'EOF'

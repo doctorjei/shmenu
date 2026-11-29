@@ -517,7 +517,15 @@ tuish_question_item ()
 			return 1;;
 	esac
 	_tuish_form_upper "$_qi_l"; _qi_up=$_tuish_form_uc
-	case "$_tuish_q_opts" in
+	# OPTIONS may be the legacy key run or labeled KEY:LABEL tokens; test the
+	# letter against the resolved KEYS, never against the labels (a letter like
+	# 'a' occurs inside "case-by-case" but is not an option).
+	if ! _tuish_prompt_optkeys "$_tuish_q_opts"
+	then
+		printf 'tuish: question: malformed OPTIONS (%s)\n' "$_tuish_q_opts" >&2
+		return 1
+	fi
+	case "$_tuish_prompt_keys" in
 		*"$_qi_l"*|*"$_qi_up"*) ;;
 		*) printf 'tuish: question: item letter %s is not in OPTIONS (%s)\n' "$_qi_l" "$_tuish_q_opts" >&2
 		   return 1;;

@@ -16,12 +16,21 @@ tuish_need palette
 #   tuish_prompt      primitive (choice cluster, full argument list)
 #   tuish_ask_choice  looped choice convenience
 #   tuish_ask_yn      looped yes/no convenience (sets TUISH_PROMPT_BOOL)
+#   tuish_ask_ync     looped three-way prose convenience (y/n/case-by-case)
 #   tuish_ask_text    free-text input (default shown in brackets, no loop)
 #   tuish_ask_path    path text input (same contract; uses file completion in capable backend)
 #
 # tuish_prompt PROMPT OPTIONS [SUFFIX=': '] [DEFAULT_ENTRY=0] [LOOPED=1] [INVALID_MSG]
 #   PROMPT        — question text. Bare; does not end in '?', ':', or other suffix punctuation.
-#   OPTIONS       — option characters in display order (e.g. "ync")
+#   OPTIONS       — option keys in display order. Two grammars:
+#                     "ync"                    — one character per option;
+#                                                renders the cluster [y/N/c]
+#                     "y:es n:o c:ase-by-case" — KEY:LABEL tokens, whitespace
+#                                                separated; renders the prose cluster
+#                                                [y]es, [N]o, or [c]ase-by-case.
+#                   Labels are display only: the answer is always the KEY. A labeled
+#                   prompt accepts the key, the whole displayed word (yes), or the
+#                   label alone (case), case-insensitively.
 #   SUFFIX        — text after cluster (default ": "; yes/no prompts pass "? ").
 #   DEFAULT_ENTRY — 0-based index into OPTIONS of the default (default 0; -1 = none)
 #   LOOPED        — 1/true/yes/on (default) loop until valid; 0/false/no/off return after one read
@@ -41,6 +50,8 @@ tuish_need palette
 # Rendering is as follows: "<INDENT><PROMPT> [<options>] {SUFFIX}". Examples, for INDENT="  ":
 # 'tuish_prompt "Which option" "abc" ": " 1' => "  Which option [a/B/c]: "
 # 'tuish_prompt "Proceed" "yn" "? " 0'       => "  Proceed [Y/n]? "
+# 'tuish_prompt "Start:" "y:es n:o c:ase-by-case" "? " 0'
+#                                            => "  Start: [Y]es, [n]o, or [c]ase-by-case? "
 #
 # The default option is capitalized and highlighted. If palette is off, this degrades to plain
 # text. Input is a single line read (Enter-terminated). When LOOPED=0, invoke in a guard (not bare).
@@ -62,6 +73,35 @@ TUISH_PROMPT_INDENT='  ' # Leading prompt indent; set to '' to remove it.
 # NOTE: Pure line backend cannot complete; it ignores this & reads the line.
 TUISH_PROMPT_COMPLETE=''
 
+# _tuish_prompt_optkeys SPEC -> _tuish_prompt_keys
+# Resolve an OPTIONS spec to its keys, in order, as one compact string. Handles
+# both grammars ("ync" and "y:es n:o c:ase-by-case"); the form layer uses this
+# to test item letters against the real keys rather than against the labels.
+# Returns 1 on a malformed labeled token.
+_tuish_prompt_optkeys ()
+{
+	case ${1:-} in
+		*:*)
+			_tuish_prompt_keys=''
+			for _tuish_prompt_tok in $(printf '%s\n' "$1")
+			do
+				case $_tuish_prompt_tok in
+					*:*) _tuish_prompt_key=${_tuish_prompt_tok%%:*} ;;
+					*) _tuish_prompt_keys=''; return 1 ;;
+				esac
+				if test "${#_tuish_prompt_key}" -ne 1
+				then
+					_tuish_prompt_keys=''
+					return 1
+				fi
+				_tuish_prompt_keys="$_tuish_prompt_keys$_tuish_prompt_key"
+			done
+			;;
+		*) _tuish_prompt_keys=${1:-} ;;
+	esac
+	return 0
+}
+
 tuish_prompt ()
 {
 	# ── params ───────────────────────────────────────────────────
@@ -76,6 +116,21 @@ tuish_prompt ()
 		*) _tuish_prompt_looped=1;;
 	esac
 
+	# ── option grammar ───────────────────────────────────────────
+	# A colon means the labeled grammar; anything else is the legacy letter
+	# run. Keys drive validation and the default; labels are display only.
+	if ! _tuish_prompt_optkeys "$_tuish_prompt_choices"
+	then
+		printf 'tuish: prompt: malformed OPTIONS: %s\n' "$_tuish_prompt_choices" >&2
+		TUISH_PROMPT_RESULT=invalid
+		TUISH_PROMPT_CHOICE=''
+		return 1
+	fi
+	case $_tuish_prompt_choices in
+		*:*) _tuish_prompt_prose=1 ;;
+		*)   _tuish_prompt_prose=0 ;;
+	esac
+
 	# lowercase the quit tokens once
 	_tuish_prompt_quit=$(printf '%s' "$TUISH_PROMPT_QUIT" | tr 'A-Z' 'a-z')
 
@@ -83,7 +138,7 @@ tuish_prompt ()
 	_tuish_prompt_defchar=''
 	if test $_tuish_prompt_defidx -ge 0
 	then
-		_tuish_prompt_s=$_tuish_prompt_choices
+		_tuish_prompt_s=$_tuish_prompt_keys
 		_tuish_prompt_i=$_tuish_prompt_defidx
 		while test $_tuish_prompt_i -gt 0
 		do
@@ -100,32 +155,74 @@ tuish_prompt ()
 		printf '%s' "$TUISH_PROMPT_INDENT"
 		palette_code text
 		printf '%s ' "$_tuish_prompt_text"
-		palette_code muted
-		printf '['
-		_tuish_prompt_rest=$_tuish_prompt_choices
-		_tuish_prompt_i=0
-		while test -n "$_tuish_prompt_rest"
-		do
-			_tuish_prompt_c=${_tuish_prompt_rest%"${_tuish_prompt_rest#?}"}
-			_tuish_prompt_rest=${_tuish_prompt_rest#?}
-			if test $_tuish_prompt_i -gt 0
-			then
+		if test $_tuish_prompt_prose -eq 1
+		then
+			# Prose cluster: [y]es, [N]o, or [c]ase-by-case. Separators are
+			# ", " and ", or " before the LAST option (whatever the count);
+			# the default's letter is capitalised and both letter and label
+			# wear the accent role.
+			_tuish_prompt_i=0
+			_tuish_prompt_nk=${#_tuish_prompt_keys}
+			for _tuish_prompt_tok in $(printf '%s\n' "$_tuish_prompt_choices")
+			do
+				_tuish_prompt_key=${_tuish_prompt_tok%%:*}
+				_tuish_prompt_lab=${_tuish_prompt_tok#*:}
+				if test $_tuish_prompt_i -gt 0
+				then
+					palette_code muted
+					if test $_tuish_prompt_i -eq $((_tuish_prompt_nk - 1))
+					then printf ', or '
+					else printf ', '
+					fi
+				fi
 				palette_code muted
-				printf '/'
-			fi
-			if test $_tuish_prompt_i -eq $_tuish_prompt_defidx
-			then
-				_tuish_prompt_u=$(printf '%s' "$_tuish_prompt_c" | tr 'a-z' 'A-Z')
-				palette_code accent
-				printf '%s' "$_tuish_prompt_u"
-			else
+				printf '['
+				if test $_tuish_prompt_i -eq $_tuish_prompt_defidx
+				then
+					_tuish_prompt_u=$(printf '%s' "$_tuish_prompt_key" | tr 'a-z' 'A-Z')
+					palette_code accent
+					printf '%s' "$_tuish_prompt_u"
+				else
+					palette_code muted
+					printf '%s' "$_tuish_prompt_key"
+				fi
 				palette_code muted
-				printf '%s' "$_tuish_prompt_c"
-			fi
-			_tuish_prompt_i=$((_tuish_prompt_i + 1))
-		done
-		palette_code muted
-		printf ']'
+				printf ']'
+				if test $_tuish_prompt_i -eq $_tuish_prompt_defidx
+				then palette_code accent
+				else palette_code muted
+				fi
+				printf '%s' "$_tuish_prompt_lab"
+				_tuish_prompt_i=$((_tuish_prompt_i + 1))
+			done
+		else
+			palette_code muted
+			printf '['
+			_tuish_prompt_rest=$_tuish_prompt_choices
+			_tuish_prompt_i=0
+			while test -n "$_tuish_prompt_rest"
+			do
+				_tuish_prompt_c=${_tuish_prompt_rest%"${_tuish_prompt_rest#?}"}
+				_tuish_prompt_rest=${_tuish_prompt_rest#?}
+				if test $_tuish_prompt_i -gt 0
+				then
+					palette_code muted
+					printf '/'
+				fi
+				if test $_tuish_prompt_i -eq $_tuish_prompt_defidx
+				then
+					_tuish_prompt_u=$(printf '%s' "$_tuish_prompt_c" | tr 'a-z' 'A-Z')
+					palette_code accent
+					printf '%s' "$_tuish_prompt_u"
+				else
+					palette_code muted
+					printf '%s' "$_tuish_prompt_c"
+				fi
+				_tuish_prompt_i=$((_tuish_prompt_i + 1))
+			done
+			palette_code muted
+			printf ']'
+		fi
 		palette_code text
 		printf '%s' "$_tuish_prompt_suffix"
 		palette_reset
@@ -160,9 +257,35 @@ tuish_prompt ()
 				return 0
 			fi
 		else
-			# 3. valid single character
-			if test "${#_tuish_prompt_ans}" -eq 1
+			if test $_tuish_prompt_prose -eq 1
 			then
+				# 3a. labeled prompt: the answer is a case-insensitive
+				# PREFIX of the displayed word (key+label). That covers the
+				# key itself ("y"), the whole word ("yes") and the natural
+				# middle forms a reader types ("case" for case-by-case),
+				# which is droste's own accepted set. The answer was
+				# lowercased above.
+				for _tuish_prompt_tok in $(printf '%s\n' "$_tuish_prompt_choices")
+				do
+					_tuish_prompt_key=${_tuish_prompt_tok%%:*}
+					_tuish_prompt_lab=${_tuish_prompt_tok#*:}
+					_tuish_prompt_keylow=$(printf '%s' "$_tuish_prompt_key" | tr 'A-Z' 'a-z')
+					_tuish_prompt_lablow=$(printf '%s' "$_tuish_prompt_lab" | tr 'A-Z' 'a-z')
+					_tuish_prompt_word="${_tuish_prompt_keylow}${_tuish_prompt_lablow}"
+					case $_tuish_prompt_word in
+						"$_tuish_prompt_ans"*) _tuish_prompt_hit=1 ;;
+						*) _tuish_prompt_hit=0 ;;
+					esac
+					if test $_tuish_prompt_hit -eq 1
+					then
+						TUISH_PROMPT_RESULT=choice
+						TUISH_PROMPT_CHOICE=$_tuish_prompt_keylow
+						return 0
+					fi
+				done
+			elif test "${#_tuish_prompt_ans}" -eq 1
+			then
+				# 3b. legacy: a single character in the key run.
 				case "$_tuish_prompt_choices" in
 					*"$_tuish_prompt_ans"*)
 						TUISH_PROMPT_RESULT=choice
@@ -197,6 +320,12 @@ tuish_prompt ()
 #       → as above, plus TUISH_PROMPT_BOOL = 1 (y) | 0 (n) when RESULT=choice;
 #         empty on quit/eof. DEFAULT_ENTRY=0 shows capital Y as the default.
 #
+#   tuish_ask_ync PROMPT [DEFAULT_ENTRY=0]
+#       → the three-way prose prompt, "  PROMPT: [y]es, [N]o, or [c]ase-by-case? ".
+#         TUISH_PROMPT_CHOICE = y | n | c. Accepts the key, the whole word
+#         (yes / no / case-by-case) or the label (case); empty takes the default.
+#         DEFAULT_ENTRY indexes y (0), n (1), c (2).
+#
 # ⚠ Wrappers loop; invalid input repaints prompt. 1 is returned only on EOF. Use guard if needed.
 
 tuish_ask_choice ()
@@ -217,6 +346,14 @@ tuish_ask_yn ()
 		esac
 	fi
 	return 0
+}
+
+tuish_ask_ync ()
+{
+	# The label ends in ':' — the prompt adds one space, then the prose
+	# cluster, then the '? ' suffix: "PROMPT: [y]es, [N]o, or [c]ase...? ".
+	tuish_prompt "$1:" 'y:es n:o c:ase-by-case' '? ' "${2:-0}" 1 \
+		'Please answer y, n or c'
 }
 
 # ── free-text input ──────────────────────────────────────────────────────────

@@ -109,6 +109,12 @@ The begin arguments are in `tuish_prompt`'s order (`SUFFIX` before
 `ask` renders and reads, then deactivates the block.
 
 The **option string is the source of truth**, exactly as in `tuish_prompt`.
+`OPTIONS` accepts either grammar: the key run (`'bph'`) or labeled
+`KEY:LABEL` tokens (`'y:es n:o c:ase-by-case'`, which renders the prose
+cluster `[y]es, [N]o, or [c]ase-by-case`). Item letters are checked against the
+resolved **keys**, never the labels, so `a` is not a valid item letter for
+`c:ase-by-case`.
+
 Menu rows are an optional display layer: an itemless question is just
 `begin` → `ask` (plus any preamble). Item letters must be one lowercase
 `[a-z0-9]`, must appear in `OPTIONS` (either case there is accepted), and must
