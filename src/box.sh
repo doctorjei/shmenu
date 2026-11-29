@@ -20,8 +20,8 @@ tuish_need ord str
 #   backend: unicode (box-drawing glyphs) or ascii (+-|) — `--ascii` byte contract
 #
 # Every line is glyphs plus ASCII spaces, so a box of interior width N is always N+2 columns wide.
-# Widths are BYTE lengths (== columns for ASCII); UTF-8 content is over-padded. Display-width
-# measurement through tuish_str_width is a follow-up.
+# Widths are DISPLAY columns (tuish_str_width): a CJK or emoji glyph counts as two columns, an
+# ASCII glyph as one, and a combining mark as zero.
 #
 # Public API (result in TUISH_BOX_LINE / TUISH_BOX):
 #   tuish_box_backend ascii|unicode              -  select glyph set (default unicode)
@@ -109,8 +109,9 @@ tuish_box_row ()
 	_tuish_box_glyphs
 	_tuish_box_text=$2
 	_tuish_box_align=${3:-left}
-	# Byte length == column width for ASCII; UTF-8 over-pads (safe).
-	_tuish_box_tw=${#_tuish_box_text}
+	# Display columns, not bytes: CJK/emoji are two, combining marks zero.
+	tuish_str_width _tuish_box_text
+	_tuish_box_tw=$TUISH_SWIDTH
 	_tuish_box_pad=$(( $1 - _tuish_box_tw ))
 	if test $_tuish_box_pad -lt 0; then _tuish_box_pad=0; fi
 	case "$_tuish_box_align" in
@@ -131,8 +132,9 @@ tuish_box ()
 	_tuish_box_max=0
 	for _tuish_box_ln in "$@"
 	do
-		if test ${#_tuish_box_ln} -gt $_tuish_box_max
-		then _tuish_box_max=${#_tuish_box_ln}
+		tuish_str_width _tuish_box_ln
+		if test "$TUISH_SWIDTH" -gt "$_tuish_box_max"
+		then _tuish_box_max=$TUISH_SWIDTH
 		fi
 	done
 	_tuish_box_w=$(( _tuish_box_max + 2 ))   # one space padding each side
@@ -142,7 +144,8 @@ tuish_box ()
 	for _tuish_box_ln in "$@"
 	do
 		# left-aligned inside a 1-space margin on each side.
-		_tuish_box_pad=$(( _tuish_box_max - ${#_tuish_box_ln} ))
+		tuish_str_width _tuish_box_ln
+		_tuish_box_pad=$(( _tuish_box_max - TUISH_SWIDTH ))
 		_tuish_repeat ' ' $_tuish_box_pad
 		TUISH_BOX="${TUISH_BOX}
 ${_tuish_box_v} ${_tuish_box_ln}${_tuish_rep} ${_tuish_box_v}"
