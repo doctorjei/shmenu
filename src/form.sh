@@ -24,7 +24,9 @@ tuish_need box prompt palette
 # a row, ask renders and reads. Nothing is a subshell; results live in
 # caller variables.
 #
-# The option string is the prompt's source of truth. Menu rows are an OPTIONAL
+# The option string is the prompt's source of truth. It accepts both prompt
+# grammars — the key run or labeled KEY:LABEL tokens; item letters are
+# validated against the KEYS, never the labels. Menu rows are an OPTIONAL
 # display layer validated against it, so an itemless question is simply begin
 # -> (preamble) -> ask. Item letters are lowercase; the default row's letter is
 # capitalised for display, exactly as the prompt capitalises it.

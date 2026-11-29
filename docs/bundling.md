@@ -80,43 +80,55 @@ provenance stamp on line 2. The body below the end marker is untouched.
 - No compression inside the bundle itself. `scripts/pack.sh` (below) is the
   delivery-stage size reducer; `gzip` is not in the minimal core, so an artifact
   must not depend on it.
-- App-local sources (a `.` line outside the module set) cannot be bundled and
-  are refused rather than left dangling.
+- App-local sources: a `.` line in the loading region that is not a module
+  source is refused; the body is copied verbatim, so an app-local source there
+  is not inlined.
 - A full-screen app's `if -z "${_tuish_tui_loaded:-}"` wrapper can sit inside
   the region, but flags set by its branches (for example `_ed_standalone`) must
   be re-set below `#@bundle-end`, because the region is discarded.
 
 ## Packing (`scripts/pack.sh`)
 
-A bundle is a source artifact; `pack.sh` produces a delivery artifact. It is
-not a compressor in the gzip sense — there is no Huffman coding and no
-back-references, because `sed` cannot decode those. It is minification plus a
-generated substitution table, decodable with `cat` and `sed` alone:
+A bundle is a source artifact; `pack.sh` produces a delivery artifact with one
+flag, one pipeline:
 
 ```sh
-sh scripts/pack.sh apps/installer.sh > installer-packed.sh
+sh scripts/pack.sh --pack apps/installer.sh > installer-packed.sh
+sh scripts/pack.sh apps/installer.sh            # identity: left as is
 ```
 
-1. **Strip** (the default). Full-line comments and blank lines are dropped
-   unless they are inside a here-document body, a multi-line quoted string, or
-   a line continued from the previous one. The output is a plain script — no
-   wrapper, so parse-time aliases (such as compat.sh's ksh `local=typeset`)
-   behave exactly as in the source.
-2. **Match** (`NTOK_MAX=23`). The most valuable word tokens in the stripped
-   payload (word characters only, so no `sed` escaping is needed) are replaced
-   by single inert control bytes. The table is generated from the payload,
-   never guessed. This needs a wrapper: the payload is kept in a quoted
-   here-document, decoded with `sed -e "$_shmenu_sed"`, and eval'd. The wrapper
-   defines the ksh `local` alias before the eval, because an alias is parse-time
-   and the whole payload is parsed before it runs. Piped execution
-   (`cat packed.sh | sh`) still works, and the artifact still parses.
+`--pack` runs all stages, in the only order that works:
 
-Measured on droste's `droste-setup.sh` (514,771 B): strip 196,919 B (61.7%
-off); strip+match 179,266 B (65.2% off); `gzip -9` 181,551 B (64.7%) — the
-packed artifact is smaller than gzip's and needs no decompressor. Both modes'
-full `--dry-run` transcripts are byte-identical to the original's, and both
-work on all six target shells.
+1. **Strip.** Full-line comments and blank lines are dropped unless they are
+   inside a here-document body, a multi-line quoted string, or a line continued
+   from the previous one.
+2. **Rename.** Identifiers the script *defines* become short generated names.
+   Only names that look internal are touched — those containing an underscore
+   or ALL-CAPS constants. English-looking names are the ones that double as
+   message text and `case` labels, so renaming them corrupts output; they stay.
+   Here-document bodies are data and are copied verbatim; members of a
+   `${!PREFIX@}` variable family are never renamed (the family is looked up by
+   spelling, e.g. the `C_*` colour variables); shell words, environment names
+   and the `TUISH_`/`DROSTE_`/`PALETTE_`/`XDG_` prefixes are kept.
+3. **Encode.** The most valuable word tokens left after renaming become single
+   inert ASCII control bytes (never 0x80+ — invalid UTF-8 can hang ksh93 under
+   a UTF-8 locale), restored by `sed` in the wrapper before `eval`. The table
+   is generated from this payload, never guessed.
 
-The build checks are the contract: the stripped payload parses under the
-interpreter its shebang names; the dictionary round-trip is byte-exact; the
-artifact parses; success is silent and stdout is the only output.
+The wrapper keeps the payload in a quoted here-document, so `cat packed.sh |
+sh` works (a `$0` extractor cannot) and the artifact still parses. It defines
+the ksh `local` alias before the eval because an alias is parse-time and the
+eval parses the payload before running it. The decode runs as `LC_ALL=C sed`,
+as do the build-time awk/sed passes and the parse checks: these are byte
+operations and must not depend on the caller's locale.
+
+Measured on droste's `droste-setup.sh` (514,771 B): **167,381 B (67.5% off)**
+with 267 renames and 23 tokens; `gzip -9` is 181,551 B (64.7%). The packed
+installer's full `--dry-run` transcript, HOME state, `--help`, and piped
+`bash -s -- --help` are all identical to the original's, and a packed line-demo
+is byte-identical on bash/zsh/ksh/mksh/dash/busybox.
+
+The build checks are the contract: the stripped and renamed payloads parse
+under the interpreter the shebang names; the dictionary round-trip is
+byte-exact; the artifact parses; success is silent and stdout is the only
+output.

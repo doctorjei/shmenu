@@ -117,7 +117,7 @@ resolved **keys**, never the labels, so `a` is not a valid item letter for
 
 Menu rows are an optional display layer: an itemless question is just
 `begin` → `ask` (plus any preamble). Item letters must be one lowercase
-`[a-z0-9]`, must appear in `OPTIONS` (either case there is accepted), and must
+`[a-z0-9]`, must appear in `OPTIONS`'s keys (either case there is accepted), and must
 be unique; otherwise the call prints a message to stderr and returns 1. The
 default row is derived from `DEFAULT_ENTRY`; its letter is capitalized for
 display, like the prompt's cluster.
