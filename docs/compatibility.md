@@ -36,9 +36,10 @@ satisfies these requirements:
 - `box.sh` requires `ord.sh` and `str.sh`
 - `prompt.sh` requires `palette.sh`
 - `form.sh` requires `box.sh`, `prompt.sh`, and `palette.sh`
+- `progress.sh` requires `str.sh`
 
 `palette.sh` is standalone. The line-layer modules (`box`, `palette`, `prompt`,
-`form`) never touch `tui.sh` or `term.sh`; their prompts read a line from
+`form`, `progress`) never touch `tui.sh` or `term.sh`; their prompts read a line from
 stdin. `prompt.sh` adds a bash-only readline backend (arrows, TAB, path
 completion) that is selected automatically only when stdin is a terminal and
 the palette is on; every other shell — and every captured run — uses the line

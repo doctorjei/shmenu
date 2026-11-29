@@ -138,8 +138,8 @@ For the full-screen toolkit, `compat.sh`, `ord.sh`, and `tui.sh` are the
 required modules. `compat.sh` provides shell normalization (`set -euf`,
 locale, output primitives), `ord.sh` provides ASCII lookup tables, and
 `tui.sh` provides terminal setup/teardown, traps, and IO stubs. The line
-layer (`box`, `palette`, `prompt`, `form`) needs only `compat.sh` — the
-modules pull the rest with `tuish_need` and never touch `tui`/`term`.
+layer (`box`, `palette`, `prompt`, `form`, `progress`) needs only `compat.sh` —
+the modules pull the rest with `tuish_need` and never touch `tui`/`term`.
 Everything else is optional -- source only what your app needs.
 
 | Module        | Provides                                            | Depends on            |
@@ -162,6 +162,7 @@ Everything else is optional -- source only what your app needs.
 | `palette.sh`  | semantic color roles, re-themable                   | --                    |
 | `prompt.sh`   | line prompts: choice, yes/no, text, path            | `palette.sh`          |
 | `form.sh`     | line forms: sections, questions, status rows        | `box.sh`, `prompt.sh`, `palette.sh` |
+| `progress.sh` | line progress: repaint line, append block           | `str.sh`              |
 
 Modules that own per-app state (`draw.sh`, `hid.sh`, `viewport.sh`, `event.sh`,
 `keybind.sh`) register it with `tui.sh` so it can be saved and restored per
@@ -270,6 +271,7 @@ for details.
 - [Palette (palette.sh)](palette.md) -- semantic roles, re-theming
 - [Prompts (prompt.sh)](prompt.md) -- choice, yes/no, text, path, backends
 - [Forms (form.sh)](form.md) -- sections, questions, status rows
+- [Progress (progress.sh)](progress.md) -- repaint line, append block
 - [Bundling](bundling.md) -- inlining modules into one app file
 - [String Utilities (str.sh)](str.md) -- Unicode width, substrings
 - [Line Buffer (buf.sh)](buf.md) -- indexed line storage

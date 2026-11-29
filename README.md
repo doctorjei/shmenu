@@ -86,6 +86,7 @@ Everything beyond the base is optional:
 | `palette.sh`  | Semantic color roles, re-themable               |
 | `prompt.sh`   | Line prompts: choice, yes/no, text, path        |
 | `form.sh`     | Line forms: sections, questions, status rows    |
+| `progress.sh` | Line progress: repaint line, append block       |
 | `hl.sh`       | Generic code highlighting (standalone)          |
 | `md.sh`       | Markdown to a record stream (standalone)        |
 | `host.sh`     | Hosting several live apps in one loop           |
@@ -124,6 +125,7 @@ bash examples/width.sh        # Unicode width ACID test
 bash examples/slow_menu.sh    # Streaming output in a grow viewport
 sh examples/line-demo.sh      # Line layer: boxes, palette, prompts (feed an answer)
 sh examples/form-demo.sh      # Line form: section, question, prompt
+sh examples/progress-demo.sh  # Line progress: repaint line and append block
 ```
 
 Each is **dual-mode**: run it standalone, or source it from another tuish app
@@ -144,6 +146,7 @@ editor, and what the website does with all of them.
 - [Palette (palette.sh)](docs/palette.md) -- semantic roles, re-theming
 - [Prompts (prompt.sh)](docs/prompt.md) -- choice, yes/no, text, path, backends
 - [Forms (form.sh)](docs/form.md) -- sections, questions, status rows
+- [Progress (progress.sh)](docs/progress.md) -- repaint line, append block
 - [Bundling](docs/bundling.md) -- inlining modules into one app file
 - [String Utilities (str.sh)](docs/str.md) -- Unicode width, substrings
 - [Line Buffer (buf.sh)](docs/buf.md) -- indexed line storage
