@@ -4,14 +4,21 @@
 #
 # SPDX-License-Identifier: ISC
 
-# Unit tests for scripts/pack.sh — the one-flag size reducer.
+# Unit tests for scripts/pack.sh — the level-based size reducer.
 #
-# `--pack` runs strip -> rename -> encode; no flag is the identity. The packed
-# artifact must run under the shell in the test matrix and produce byte-identical
-# output. The stripper's hard cases (here-document bodies, multi-line quoted
-# strings, continued lines) and the renamer's safety rule (an English-word
-# identifier that also appears in a message is left alone) are exercised by the
-# fixture itself.
+# Levels -1..4 and two deliveries: the default gzip/RPM wrapper and the raw
+# `--embedded` artifact. The contract under test:
+#   - pristine is byte-for-byte;
+#   - every level's artifact parses and prints exactly what the input prints;
+#   - the custom decode (word tokens + BPE + RLE, shipped and generated
+#     tables) is byte-exact;
+#   - no level ever emits a bigger artifact than level 0;
+#   - the flag grammar (aliases, redundant pairs, conflicts) is exact;
+#   - success is silent and the same input packs to the same bytes.
+#
+# The stripper's hard cases (here-document bodies, multi-line quoted strings,
+# continued lines) and the renamer's safety rule (an English-word identifier
+# that also appears in a message is left alone) are exercised by the fixture.
 
 set -euf
 
@@ -62,73 +69,205 @@ printf '%s\n' \
 echo done
 APP
 
-# ── identity: no flag leaves the app exactly as it is ───────────────────────
-sh "$PACKER" "$TMP/app.sh" > "$TMP/same.sh" 2> "$TMP/err0"
-assert_eq "$?" 0 'identity: exits 0'
-if cmp -s "$TMP/app.sh" "$TMP/same.sh"
-then same=yes
-else same=no
-fi
-assert_eq "$same" yes 'identity: byte-for-byte copy'
+# A run-heavy script: long ASCII space runs, repeated glyph runs, and repeated
+# ASCII units exercise the RLE stage and both rule tables.
+{
+	cat <<'HDR'
+#!/bin/sh
+_wide='安装'
+printf 'loc=%s|%s|%s\n' "${LC_ALL-unset}" "${LANG-unset}" "${#_wide}"
+echo start
+HDR
+	i=0
+	while test "$i" -lt 60
+	do
+		printf "printf '%%s\\\\n' '%s'\n" "                                                  indented $i"
+		printf "printf '%%s\\\\n' '%s'\n" "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+		printf "printf '%%s\\\\n' '%s'\n" "		tab-and-space-and-space-and-space-$i"
+		i=$((i + 1))
+	done
+	printf 'echo end\n'
+} > "$TMP/runs.sh"
 
-# ── --pack ──────────────────────────────────────────────────────────────────
-sh "$PACKER" --pack "$TMP/app.sh" > "$TMP/packed.sh" 2> "$TMP/err"
-assert_eq "$?" 0 'pack: exits 0'
-assert_eq "$(cat "$TMP/err")" "" 'pack: silent on success'
-test -s "$TMP/packed.sh" && nonempty=yes || nonempty=no
-assert_eq "$nonempty" yes 'pack: emits an artifact'
+# A payload with literal escape bytes and long runs: the RLE branch must not
+# be disabled, and the literal escapes must decode back exactly.
+{
+	printf '#!/bin/sh\n'
+	i=0
+	while test "$i" -lt 120
+	do
+		sp=$(printf '%100s' '')
+		printf "printf '%%s\\\\n' '%s|%s'\n" "$sp" "$i"
+		i=$((i + 1))
+	done
+	_bel=$(printf '\007')
+	_del=$(printf '\177')
+	printf 'printf %s %s\n' "'%s\\n'" "'lit:${_bel}:${_del}:end'"
+	printf 'echo done\n'
+} > "$TMP/escapes.sh"
 
-if $SH_CMD -n "$TMP/packed.sh" 2>/dev/null
-then parses=yes
-else parses=no
-fi
-assert_eq "$parses" yes 'pack: artifact parses'
+$SH_CMD "$TMP/app.sh" > "$TMP/app.ref" 2>&1
+$SH_CMD "$TMP/escapes.sh" > "$TMP/escapes.ref" 2>&1
+# A UTF-8 locale makes the RLE/glyph path and the wrapper's locale restore
+# observable: the payload must still see the caller's locale.
+LC_ALL=C.UTF-8 $SH_CMD "$TMP/runs.sh" > "$TMP/runs.ref" 2>&1
 
-if grep -q 'A full-line comment' "$TMP/packed.sh"
-then c=survived
-else c=gone
-fi
+_size () { wc -c < "$1"; }
+
+# ── pristine: byte-for-byte, both spellings ─────────────────────────────────
+$SH_CMD "$PACKER" --pristine "$TMP/app.sh" > "$TMP/p1.sh" 2> "$TMP/err1"
+assert_eq "$?" 0 'pristine: exits 0'
+assert_eq "$(cat "$TMP/err1")" "" 'pristine: silent'
+if cmp -s "$TMP/app.sh" "$TMP/p1.sh"; then s=yes; else s=no; fi
+assert_eq "$s" yes 'pristine: byte-for-byte copy'
+
+$SH_CMD "$PACKER" --pack=-1 "$TMP/app.sh" > "$TMP/p2.sh" 2> /dev/null
+if cmp -s "$TMP/app.sh" "$TMP/p2.sh"; then s=yes; else s=no; fi
+assert_eq "$s" yes '--pack=-1: same pristine copy'
+
+# ── level 0: embedded strip/rename ──────────────────────────────────────────
+$SH_CMD "$PACKER" --pack=0 --embedded "$TMP/app.sh" > "$TMP/e0.sh" 2> "$TMP/err"
+assert_eq "$?" 0 'level 0 embedded: exits 0'
+assert_eq "$(cat "$TMP/err")" "" 'level 0 embedded: silent'
+if $SH_CMD -n "$TMP/e0.sh" 2>/dev/null; then p=yes; else p=no; fi
+assert_eq "$p" yes 'level 0 embedded: parses'
+if grep -q 'A full-line comment' "$TMP/e0.sh"; then c=survived; else c=gone; fi
 assert_eq "$c" gone 'strip: full-line comments dropped'
-if grep -q '# this line is DATA' "$TMP/packed.sh"
-then d=kept
-else d=lost
-fi
+if grep -q '# this line is DATA' "$TMP/e0.sh"; then d=kept; else d=lost; fi
 assert_eq "$d" kept 'strip: here-document data kept'
-if grep -q '# still data' "$TMP/packed.sh"
-then m=kept
-else m=lost
-fi
+if grep -q '# still data' "$TMP/e0.sh"; then m=kept; else m=lost; fi
 assert_eq "$m" kept 'strip: multi-line string data kept'
-if grep -q "continued'" "$TMP/packed.sh"
-then k=kept
-else k=lost
-fi
+if grep -q "continued'" "$TMP/e0.sh"; then k=kept; else k=lost; fi
 assert_eq "$k" kept 'strip: continued line kept'
+$SH_CMD "$TMP/e0.sh" > "$TMP/e0.out" 2>&1 || :
+if cmp -s "$TMP/app.ref" "$TMP/e0.out"; then r=yes; else r=no; fi
+assert_eq "$r" yes 'level 0 embedded: output identical'
 
-if grep -q '^_shmenu_sed=' "$TMP/packed.sh"
-then sd=yes
-else sd=no
-fi
-assert_eq "$sd" yes 'encode: sed table emitted'
-if grep -q 'LC_ALL=C sed' "$TMP/packed.sh"
-then lc=yes
-else lc=no
-fi
-assert_eq "$lc" yes 'encode: decode runs under LC_ALL=C'
+# ── default delivery: gzip + RPM + base64 ───────────────────────────────────
+$SH_CMD "$PACKER" --pack=0 "$TMP/app.sh" > "$TMP/d0.sh" 2> "$TMP/err"
+assert_eq "$?" 0 'level 0 default: exits 0'
+assert_eq "$(cat "$TMP/err")" "" 'level 0 default: silent'
+if grep -q '_shmenu_dec' "$TMP/d0.sh"; then g=yes; else g=no; fi
+assert_eq "$g" yes 'default: decoder wrapper present'
+if grep -q 'tail -c +214 | gunzip' "$TMP/d0.sh"; then g=yes; else g=no; fi
+assert_eq "$g" yes 'default: gunzip path present'
+if grep -q 'rpm2cpio' "$TMP/d0.sh"; then g=yes; else g=no; fi
+assert_eq "$g" yes 'default: rpm2cpio fallback present'
+if $SH_CMD -n "$TMP/d0.sh" 2>/dev/null; then p=yes; else p=no; fi
+assert_eq "$p" yes 'default: parses'
+$SH_CMD "$TMP/d0.sh" > "$TMP/d0.out" 2>&1 || :
+if cmp -s "$TMP/app.ref" "$TMP/d0.out"; then r=yes; else r=no; fi
+assert_eq "$r" yes 'default: output identical'
+$SH_CMD < "$TMP/d0.sh" > "$TMP/d0i.out" 2>&1 || :
+if cmp -s "$TMP/app.ref" "$TMP/d0i.out"; then r=yes; else r=no; fi
+assert_eq "$r" yes 'default: works piped to the shell'
 
-# ── behaviour: same bytes out, as a file and from stdin ─────────────────────
-$SH_CMD "$TMP/app.sh" > "$TMP/orig.out" 2>&1
-$SH_CMD "$TMP/packed.sh" > "$TMP/packed.out" 2>&1
-if cmp -s "$TMP/orig.out" "$TMP/packed.out"
-then same=yes
-else same=no
+# ── levels 1..4: embedded custom artifact ───────────────────────────────────
+for _lvl in 1 2 3 4
+do
+	$SH_CMD "$PACKER" --pack="$_lvl" --embedded "$TMP/app.sh" \
+		> "$TMP/e$_lvl.sh" 2> "$TMP/err"
+	assert_eq "$?" 0 "level $_lvl embedded: exits 0"
+	assert_eq "$(cat "$TMP/err")" "" "level $_lvl embedded: silent"
+	if $SH_CMD -n "$TMP/e$_lvl.sh" 2>/dev/null; then p=yes; else p=no; fi
+	assert_eq "$p" yes "level $_lvl embedded: parses"
+	$SH_CMD "$TMP/e$_lvl.sh" > "$TMP/e$_lvl.out" 2>&1 || :
+	if cmp -s "$TMP/app.ref" "$TMP/e$_lvl.out"; then r=yes; else r=no; fi
+	assert_eq "$r" yes "level $_lvl embedded: output identical"
+done
+
+# ── run-heavy payload: RLE stage, both rule tables ──────────────────────────
+$SH_CMD "$PACKER" --pack=2 --embedded "$TMP/runs.sh" > "$TMP/runs2.sh" 2> "$TMP/err"
+assert_eq "$?" 0 'runs: level 2 embedded exits 0'
+assert_eq "$(cat "$TMP/err")" "" 'runs: silent'
+if grep -q '_shmenu_sed' "$TMP/runs2.sh"; then s=yes; else s=no; fi
+assert_eq "$s" yes 'custom: sed decoder present'
+if grep -q 'LC_ALL=C sed' "$TMP/runs2.sh"; then s=yes; else s=no; fi
+assert_eq "$s" yes 'custom: decode runs under LC_ALL=C'
+LC_ALL=C.UTF-8 $SH_CMD "$TMP/runs2.sh" > "$TMP/runs2.out" 2>&1 || :
+if cmp -s "$TMP/runs.ref" "$TMP/runs2.out"; then r=yes; else r=no; fi
+assert_eq "$r" yes 'runs: output identical under a UTF-8 locale'
+$SH_CMD "$PACKER" --pack=2 "$TMP/runs.sh" > "$TMP/runs2d.sh" 2> /dev/null
+LC_ALL=C.UTF-8 $SH_CMD "$TMP/runs2d.sh" > "$TMP/runs2d.out" 2>&1 || :
+if cmp -s "$TMP/runs.ref" "$TMP/runs2d.out"; then r=yes; else r=no; fi
+assert_eq "$r" yes 'runs: default delivery restores the caller locale'
+if test "$(_size "$TMP/runs2.sh")" -lt "$(_size "$TMP/runs.sh")"; then c=smaller; else c=not; fi
+assert_eq "$c" smaller 'runs: custom pack beats the source'
+
+# ── the keep-smaller rule: no level exceeds level 0 ─────────────────────────
+$SH_CMD "$PACKER" --pack=0 --embedded "$TMP/runs.sh" > "$TMP/runs0.sh" 2> /dev/null
+$SH_CMD "$PACKER" --pack=0 "$TMP/runs.sh" > "$TMP/runsd0.sh" 2> /dev/null
+for _lvl in 1 2 3 4
+do
+	$SH_CMD "$PACKER" --pack="$_lvl" --embedded "$TMP/runs.sh" > "$TMP/runsE$_lvl.sh" 2> /dev/null
+	$SH_CMD "$PACKER" --pack="$_lvl" "$TMP/runs.sh" > "$TMP/runsD$_lvl.sh" 2> /dev/null
+	if test "$(_size "$TMP/runsE$_lvl.sh")" -le "$(_size "$TMP/runs0.sh")"; then c=yes; else c=no; fi
+	assert_eq "$c" yes "level $_lvl embedded: no larger than level 0"
+	if test "$(_size "$TMP/runsD$_lvl.sh")" -le "$(_size "$TMP/runsd0.sh")"; then c=yes; else c=no; fi
+	assert_eq "$c" yes "level $_lvl default: no larger than level 0"
+done
+
+# ── literal escape bytes with RLE active ───────────────────────────────────
+$SH_CMD "$PACKER" --pack=2 --embedded "$TMP/escapes.sh" > "$TMP/esc-e.sh" 2> "$TMP/err"
+assert_eq "$?" 0 'escapes: level 2 embedded exits 0'
+assert_eq "$(cat "$TMP/err")" "" 'escapes: silent'
+$SH_CMD "$TMP/esc-e.sh" > "$TMP/esc-e.out" 2>&1 || :
+if cmp -s "$TMP/escapes.ref" "$TMP/esc-e.out"; then r=yes; else r=no; fi
+assert_eq "$r" yes 'escapes: embedded output identical'
+$SH_CMD "$PACKER" --pack=2 "$TMP/escapes.sh" > "$TMP/esc-d.sh" 2> "$TMP/err"
+assert_eq "$?" 0 'escapes: default exits 0'
+$SH_CMD "$TMP/esc-d.sh" > "$TMP/esc-d.out" 2>&1 || :
+if cmp -s "$TMP/escapes.ref" "$TMP/esc-d.out"; then r=yes; else r=no; fi
+assert_eq "$r" yes 'escapes: default output identical'
+
+# ── determinism ─────────────────────────────────────────────────────────────
+$SH_CMD "$PACKER" --pack=2 --embedded "$TMP/runs.sh" > "$TMP/det1.sh" 2> /dev/null
+$SH_CMD "$PACKER" --pack=2 --embedded "$TMP/runs.sh" > "$TMP/det2.sh" 2> /dev/null
+if cmp -s "$TMP/det1.sh" "$TMP/det2.sh"; then d=yes; else d=no; fi
+assert_eq "$d" yes 'determinism: embedded output is stable'
+$SH_CMD "$PACKER" --pack=2 "$TMP/runs.sh" > "$TMP/detd1.sh" 2> /dev/null
+$SH_CMD "$PACKER" --pack=2 "$TMP/runs.sh" > "$TMP/detd2.sh" 2> /dev/null
+if cmp -s "$TMP/detd1.sh" "$TMP/detd2.sh"; then d=yes; else d=no; fi
+assert_eq "$d" yes 'determinism: default output is stable'
+
+# ── flag grammar ────────────────────────────────────────────────────────────
+_status () {
+	if $SH_CMD "$PACKER" "$@" "$TMP/app.sh" > /dev/null 2> "$TMP/ferr"
+	then st=0
+	else st=$?
+	fi
+}
+_status --pristine --pack=-1
+assert_eq "$st" 0 'flags: redundant --pristine --pack=-1 accepted'
+_status --pack --pack=1
+assert_eq "$st" 0 'flags: redundant --pack --pack=1 accepted'
+_status --singularity --pack=4
+assert_eq "$st" 0 'flags: redundant --singularity --pack=4 accepted'
+_status --pack --pack=2
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" yes 'flags: conflicting levels rejected'
+_status --pristine --pack=0
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" yes 'flags: conflicting alias rejected'
+_status --pack=5
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" yes 'flags: level 5 rejected'
+_status --pack=x
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" yes 'flags: non-numeric level rejected'
+_status --nonesuch
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" yes 'flags: unknown option rejected'
+if $SH_CMD "$PACKER" "$TMP/app.sh" "$TMP/app.sh" > /dev/null 2>&1
+then bad=yes
+else bad=no
 fi
-assert_eq "$same" yes 'run: packed output is byte-identical'
-$SH_CMD < "$TMP/packed.sh" > "$TMP/stdin.out" 2>&1
-if cmp -s "$TMP/orig.out" "$TMP/stdin.out"
-then si=yes
-else si=no
-fi
-assert_eq "$si" yes 'run: works when piped to the shell'
+assert_eq "$bad" no 'flags: two apps rejected'
+
+# --singularity is --pack=4, byte for byte.
+$SH_CMD "$PACKER" --singularity --embedded "$TMP/app.sh" > "$TMP/sing.sh" 2> /dev/null
+$SH_CMD "$PACKER" --pack=4 --embedded "$TMP/app.sh" > "$TMP/lvl4.sh" 2> /dev/null
+if cmp -s "$TMP/sing.sh" "$TMP/lvl4.sh"; then s=yes; else s=no; fi
+assert_eq "$s" yes 'flags: --singularity equals --pack=4'
 
 test_summary
