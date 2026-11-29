@@ -60,6 +60,11 @@ a project that needs a whole custom palette can set every role this way, or sour
 its own role table instead. The exact role names are the stable API; the colors
 are the swappable part.
 
+`palette_enabled` is the predicate form of the on/off state (rc 0 when on), for a
+backend that must know whether emitting escape sequences at all is acceptable —
+the prompt layer's readline backend uses it, because the line backend is the
+zero-escape floor.
+
 ## Appendix — droste expressibility check
 
 To confirm the surface is general enough, here is droste's installer palette

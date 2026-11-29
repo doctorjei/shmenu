@@ -178,6 +178,78 @@ if _err=$(tuish_prompt 'Pick' 'yy:es' 2>&1 >"$_tmp"); then _rc=0; else _rc=$?; f
 assert_eq "$_rc" 1 'labeled: malformed spec refused'
 assert_contains "$_err" 'malformed OPTIONS' 'labeled: malformed spec message'
 
+# ── raw answer + piped-input echo ────────────────────────────────
+tuish_ask_text 'Name' 'world' >"$_tmp" 2>&1 <<'EOF'
+
+EOF
+assert_eq "$TUISH_PROMPT_ANSWER" '' 'answer: raw line, not the default'
+assert_eq "$TUISH_PROMPT_TEXT" world 'answer: default still substituted'
+
+tuish_ask_text 'Name' 'world' >"$_tmp" 2>&1 <<'EOF'
+  spaced
+EOF
+assert_eq "$TUISH_PROMPT_ANSWER" '  spaced' 'answer: untrimmed, as typed'
+
+TUISH_PROMPT_ECHO=1
+tuish_ask_text 'Name' 'world' >"$_tmp" 2>&1 <<'EOF'
+Claude
+EOF
+assert_eq "$(cat "$_tmp")" '  Name [world]: Claude' 'echo: answer appears in the transcript'
+
+tuish_ask_yn 'Go' 0 >"$_tmp" 2>&1 <<'EOF'
+x
+n
+EOF
+assert_eq "$TUISH_PROMPT_BOOL" 0 'echo: yn invalid then valid'
+assert_eq "$(cat "$_tmp")" '  Go [Y/n]? x
+Please answer y or n
+  Go [Y/n]? n' 'echo: every line read is echoed, invalid included'
+
+# An explicitly empty INVALID_MSG re-prompts in silence (the doc's contract;
+# '-' in the default is what makes "" different from "absent").
+tuish_prompt 'Which' 'abc' ': ' 0 1 '' >"$_tmp" 2>&1 <<'EOF'
+x
+a
+EOF
+assert_eq "$TUISH_PROMPT_CHOICE" a 'choice: silent re-prompt goes on to a valid answer'
+assert_eq "$(cat "$_tmp")" '  Which [A/b/c]: x
+  Which [A/b/c]: a' 'choice: empty INVALID_MSG prints nothing'
+TUISH_PROMPT_ECHO=''
+
+# ── backend selection, fencing, palette gate ─────────────────────
+assert_eq "$TUISH_PROMPT_BACKEND_USED" line 'backend: line is the default off a tty'
+
+TUISH_PROMPT_BACKEND=readline
+tuish_ask_text 'Name' >"$_tmp" 2>&1 <<'EOF'
+
+EOF
+assert_eq "$TUISH_PROMPT_BACKEND_USED" line 'backend: forced readline falls back off a tty'
+
+TUISH_PROMPT_BACKEND=line
+tuish_ask_text 'Name' >"$_tmp" 2>&1 <<'EOF'
+
+EOF
+assert_eq "$TUISH_PROMPT_BACKEND_USED" line 'backend: forced line'
+TUISH_PROMPT_BACKEND=auto
+
+# SGR fencing: every ESC[...m is wrapped in \001..\002 so readline does not
+# count its bytes as columns.
+esc=$(printf '\033') so=$(printf '\001') si=$(printf '\002')
+_tuish_prompt_fence "${esc}[0;37mHi ${esc}[1;92mX"
+assert_eq "$TUISH_PROMPT_FENCED" \
+	"${so}${esc}[0;37m${si}Hi ${so}${esc}[1;92m${si}X" \
+	'fence: SGR sequences are bracketed as non-printing'
+_tuish_prompt_fence 'plain'
+assert_eq "$TUISH_PROMPT_FENCED" plain 'fence: no SGR, unchanged'
+
+# palette_enabled is the auto backend's "are escapes acceptable" gate.
+palette_on
+if palette_enabled; then _pe=on; else _pe=off; fi
+assert_eq "$_pe" on 'palette: enabled predicate on'
+palette_off
+if palette_enabled; then _pe=on; else _pe=off; fi
+assert_eq "$_pe" off 'palette: enabled predicate off'
+
 # ── indent is settable ───────────────────────────────────────────
 TUISH_PROMPT_INDENT=''
 tuish_ask_text 'Name' >"$_tmp" 2>&1 <<'EOF'

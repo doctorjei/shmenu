@@ -347,6 +347,7 @@ _tuish_probe ()
 #
 #   _tuish_stty                             stty available (raw mode possible)
 #   _tuish_read_n/_read_k/_read_s/_read_t   one-key, one-key (zsh), silent, and timed `read`
+#   _tuish_readline                         bash `read -e` + readline `bind` (line editing)
 #   _tuish_local                            `local` scopes inside a POSIX function
 #   _tuish_pipefail                         `set -o pipefail`
 #   _tuish_substr/_tuish_subst              `${var:off:len}` / `${var//pat/repl}`
@@ -373,6 +374,17 @@ _tuish_probe _tuish_read_n 'printf "x\n" | { read -n 1 _tuish_probe_v; [ "$_tuis
 _tuish_probe _tuish_read_k 'printf "x\n" | { read -k 1 -u 0 _tuish_probe_v; [ "$_tuish_probe_v" = x ]; }'
 _tuish_probe _tuish_read_s 'printf "x\n" | { read -s _tuish_probe_v; [ "$_tuish_probe_v" = x ]; }'
 _tuish_probe _tuish_read_t 'printf "x\n" | { read -t 1 _tuish_probe_v; [ "$_tuish_probe_v" = x ]; }'
+
+# readline (bash's `read -e` + `bind`): the interactive line-editing backend.
+# Recognition is not enough — a bash built without readline rejects -e, and
+# `bind` exists only where readline does. The pipe feeds one line and the
+# comparison verifies it was read, so this cannot pass on a shell that merely
+# parses the flags (zsh's read -n lesson).
+_tuish_probe _tuish_readline '
+	test -n "${BASH_VERSION:-}" &&
+	command -v bind >/dev/null 2>&1 &&
+	printf "x\n" | { read -e -r _tuish_probe_v; [ "$_tuish_probe_v" = x ]; }
+'
 
 # Whether `local` scopes correctly inside a POSIX function. False when it leaks or is absent.
 _tuish_probe _tuish_local '

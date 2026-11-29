@@ -39,6 +39,10 @@ esac
 palette_on  () { _palette_on=1; }
 palette_off () { _palette_on=0; }
 
+# palette_enabled — rc 0 when color is on. For a backend that must know whether
+# emitting escapes at all is acceptable (the prompt's readline backend).
+palette_enabled () { test "$_palette_on" -eq 1; }
+
 # The literal ESC byte. Computed once; the emit helpers gate on _palette_on.
 _palette_esc="$(printf '\033')"
 

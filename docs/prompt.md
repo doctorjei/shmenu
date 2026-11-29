@@ -64,6 +64,7 @@ Rendering, with the default indent of two spaces:
 | `TUISH_PROMPT_CHOICE` | The chosen key, lowercased, for `choice`. |
 | `TUISH_PROMPT_BOOL` | `1`/`0` for `tuish_ask_yn`; empty on quit/eof. |
 | `TUISH_PROMPT_TEXT` | The answer for text/path prompts. |
+| `TUISH_PROMPT_ANSWER` | The line as typed, before trimming, lowercasing or default substitution. |
 
 Return status is 0 for `choice`/`quit`/`text`, 1 for `invalid`/`eof`. A
 non-looping call (`LOOPED=0`) must be used in a guard, because the shell's
@@ -91,8 +92,29 @@ tuish_ask_path   PROMPT [DEFAULT]
 `tuish_ask_text` takes the default as the answer on an empty line and shows it
 in brackets; with no default, an empty answer is a valid empty result.
 `tuish_ask_path` has the same contract and flags the call as a filesystem path
-for a completion-capable backend (the line backend cannot complete and reads
-the line unchanged).
+for a completion-capable backend (readline offers TAB filename completion; the
+line backend reads the line unchanged).
+
+## Backends
+
+The prompt is drawn by one painter and read by one of two backends; call sites
+do not choose. `TUISH_PROMPT_BACKEND_USED` reports which one ran.
+
+| backend | when | behavior |
+|---|---|---|
+| `line` | the floor; always available | one `read -r` line, no escape sequences |
+| `readline` | bash with readline, stdin is a terminal, palette on | `read -e`: arrows, history, TAB; the painted prompt is handed to readline with its SGR fenced as non-printing |
+
+`TUISH_PROMPT_BACKEND` (`auto` default, `line`, `readline`) overrides the
+choice. Forcing `readline` still needs the shell support and a terminal; it
+skips only the palette test (an app that forces it owns the escape contract).
+
+TAB at a choice prompt inserts the DEFAULT key — it fills the line, it does not
+commit it. At a text or path prompt TAB is readline's filename completion (a
+unique match is completed with a trailing space, readline's own habit). A
+readline prompt is written to stderr, as bash does for `read -p`; the line
+backend and all normal output stay on stdout. The line backend is the
+zero-escape floor used by `--ascii`-style captures.
 
 ## Configuration
 
@@ -100,7 +122,10 @@ the line unchanged).
 |---|---|
 | `TUISH_PROMPT_INDENT` | Leading indent, default two spaces; empty removes it. |
 | `TUISH_PROMPT_QUIT` | Quit tokens (space-separated, case-insensitive). |
-| `TUISH_PROMPT_COMPLETE` | `path` or empty; a hint for a completion backend. |
+| `TUISH_PROMPT_COMPLETE` | `path` or empty; a hint for a completion-capable backend. |
+| `TUISH_PROMPT_ECHO` | `1` echoes each line read by the LINE backend, in the `value` role, plus a newline. For capturing piped runs, where stdin has no terminal echo. Off by default. |
+| `TUISH_PROMPT_BACKEND` | `auto` (default), `line`, or `readline`; see Backends. |
+| `TUISH_PROMPT_BACKEND_USED` | Set by each call: `line` or `readline`. |
 
 The form layer's `tuish_question_ask` uses this layer for its prompt, so the
 same `OPTIONS` grammar and results apply there.

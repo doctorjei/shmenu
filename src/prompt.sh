@@ -41,7 +41,16 @@ tuish_need palette
 # Result (the distinct outcomes of a non-looping call):
 #   TUISH_PROMPT_RESULT  = choice | quit | invalid | eof
 #   TUISH_PROMPT_CHOICE  = chosen character (lowercase) for `choice` only.
+#   TUISH_PROMPT_ANSWER  = the line as typed, before trimming, lowercasing or
+#                          default substitution (for echoing a captured run).
 #   rc                   = 0 for choice/quit; 1 for invalid/eof
+#
+# Piped-input transcript: with TUISH_PROMPT_ECHO on (1/true/yes/on), each line
+# read by the LINE backend is echoed after the prompt, in the `value` role,
+# followed by a newline. Stdin has no terminal echo, so without this a captured
+# run shows the prompts but not the answers (and an invalid answer leaves no
+# trace at all). Off by default: a terminal already echoes what the user types,
+# and readline owns its own line.
 #
 # "quit" is matched *before* options; it wins if it overlaps an option. The quit value is settable
 # via TUISH_PROMPT_QUIT (default "q quit"), a space-separated list of tokens (e.g., "q quit",
@@ -73,6 +82,43 @@ TUISH_PROMPT_INDENT='  ' # Leading prompt indent; set to '' to remove it.
 # NOTE: Pure line backend cannot complete; it ignores this & reads the line.
 TUISH_PROMPT_COMPLETE=''
 
+# Echo each answer into the output stream (piped/captured runs; see above).
+# Only the line backend echoes: a terminal's readline already does.
+TUISH_PROMPT_ECHO=''
+
+# Backend selection (read at call time):
+#   auto (default) — readline when the shell has it, stdin is a terminal, and
+#                    escapes are acceptable (palette on); otherwise line
+#   line           — the POSIX floor: one `read -r` line, no escape sequences
+#   readline       — bash's `read -e`: arrows, history, TAB. Still needs the
+#                    shell support and a terminal; it bypasses the palette gate
+#                    (an app that forces it owns the escape contract)
+TUISH_PROMPT_BACKEND='auto'
+
+# Which backend the last call actually used: line or readline.
+TUISH_PROMPT_BACKEND_USED=''
+
+# _tuish_prompt_echo_answer — echo TUISH_PROMPT_ANSWER into a captured run.
+# Called right after each read; a no-op unless TUISH_PROMPT_ECHO is on.
+_tuish_prompt_echo_answer ()
+{
+	case "${TUISH_PROMPT_ECHO:-0}" in
+		1|true|yes|on) ;;
+		*) return 0;;
+	esac
+	if test -n "$TUISH_PROMPT_ANSWER"
+	then
+		palette_code value
+		printf '%s' "$TUISH_PROMPT_ANSWER"
+		palette_reset
+		printf '\n'
+	else
+		palette_reset
+		printf '\n'
+	fi
+	return 0
+}
+
 # _tuish_prompt_optkeys SPEC -> _tuish_prompt_keys
 # Resolve an OPTIONS spec to its keys, in order, as one compact string. Handles
 # both grammars ("ync" and "y:es n:o c:ase-by-case"); the form layer uses this
@@ -102,6 +148,188 @@ _tuish_prompt_optkeys ()
 	return 0
 }
 
+# ── backends ─────────────────────────────────────────────────────
+# The call sites never choose; this does, per call (stdin can change).
+
+# _tuish_prompt_backend — set _tuish_pb to line|readline.
+# 'auto' requires all three: the shell has bash readline (the cached probe),
+# stdin is a terminal (read -e only edits one, and bash prints -p prompts only
+# then), and escapes are acceptable (palette on — the line backend is the
+# zero-escape floor). An explicit 'readline' skips the palette test only: an
+# app that forces the backend owns that contract. Either way, a missing shell
+# feature or a non-terminal falls back to line.
+_tuish_prompt_backend ()
+{
+	_tuish_pb=line
+	case "${TUISH_PROMPT_BACKEND:-auto}" in
+		line) return 0 ;;
+	esac
+	test "${_tuish_readline:-0}" -eq 1 || return 0
+	test -t 0 || return 0
+	case "${TUISH_PROMPT_BACKEND:-auto}" in
+		readline) ;;
+		*) palette_enabled || return 0 ;;
+	esac
+	_tuish_pb=readline
+	return 0
+}
+
+# _tuish_prompt_render — print the painted prompt (no newline).
+# Reads the caller's resolved fields: _tuish_prompt_text/_choices/_keys/
+# _prose/_suffix/_defidx. Shared by both backends: the line backend prints it
+# directly; the readline backend captures it and hands it to read.
+_tuish_prompt_render ()
+{
+	printf '%s' "$TUISH_PROMPT_INDENT"
+	palette_code text
+	printf '%s ' "$_tuish_prompt_text"
+	if test "$_tuish_prompt_prose" -eq 1
+	then
+		# Prose cluster: [y]es, [N]o, or [c]ase-by-case. Separators are
+		# ", " and ", or " before the LAST option (whatever the count);
+		# the default's letter is capitalised and both letter and label
+		# wear the accent role.
+		_tuish_prompt_i=0
+		_tuish_prompt_nk=${#_tuish_prompt_keys}
+		for _tuish_prompt_tok in $(printf '%s\n' "$_tuish_prompt_choices")
+		do
+			_tuish_prompt_key=${_tuish_prompt_tok%%:*}
+			_tuish_prompt_lab=${_tuish_prompt_tok#*:}
+			if test $_tuish_prompt_i -gt 0
+			then
+				palette_code muted
+				if test $_tuish_prompt_i -eq $((_tuish_prompt_nk - 1))
+				then printf ', or '
+				else printf ', '
+				fi
+			fi
+			palette_code muted
+			printf '['
+			if test $_tuish_prompt_i -eq $_tuish_prompt_defidx
+			then
+				_tuish_prompt_u=$(printf '%s' "$_tuish_prompt_key" | tr 'a-z' 'A-Z')
+				palette_code accent
+				printf '%s' "$_tuish_prompt_u"
+			else
+				palette_code muted
+				printf '%s' "$_tuish_prompt_key"
+			fi
+			palette_code muted
+			printf ']'
+			if test $_tuish_prompt_i -eq $_tuish_prompt_defidx
+			then palette_code accent
+			else palette_code muted
+			fi
+			printf '%s' "$_tuish_prompt_lab"
+			_tuish_prompt_i=$((_tuish_prompt_i + 1))
+		done
+	else
+		palette_code muted
+		printf '['
+		_tuish_prompt_rest=$_tuish_prompt_choices
+		_tuish_prompt_i=0
+		while test -n "$_tuish_prompt_rest"
+		do
+			_tuish_prompt_c=${_tuish_prompt_rest%"${_tuish_prompt_rest#?}"}
+			_tuish_prompt_rest=${_tuish_prompt_rest#?}
+			if test $_tuish_prompt_i -gt 0
+			then
+				palette_code muted
+				printf '/'
+			fi
+			if test $_tuish_prompt_i -eq $_tuish_prompt_defidx
+			then
+				_tuish_prompt_u=$(printf '%s' "$_tuish_prompt_c" | tr 'a-z' 'A-Z')
+				palette_code accent
+				printf '%s' "$_tuish_prompt_u"
+			else
+				palette_code muted
+				printf '%s' "$_tuish_prompt_c"
+			fi
+			_tuish_prompt_i=$((_tuish_prompt_i + 1))
+		done
+		palette_code muted
+		printf ']'
+	fi
+	palette_code text
+	printf '%s' "$_tuish_prompt_suffix"
+	palette_reset
+	return 0
+}
+
+# _tuish_text_render — print the painted text prompt (no newline).
+_tuish_text_render ()
+{
+	printf '%s' "$TUISH_PROMPT_INDENT"
+	palette_code text
+	printf '%s' "$_tuish_text_prompt"
+	if test -n "$_tuish_text_def"
+	then
+		printf ' '
+		palette_code muted
+		printf '['
+		palette_code accent
+		printf '%s' "$_tuish_text_def"
+		palette_code muted
+		printf ']'
+	fi
+	palette_code text
+	printf ': '
+	palette_reset
+	return 0
+}
+
+# _tuish_prompt_fence PAINTED → TUISH_PROMPT_FENCED.
+# readline counts the prompt it is GIVEN, so every non-printing SGR sequence
+# must be fenced with \001..\002 or its escapes are counted as width; the
+# first redraw (Ctrl-A, then type) then reprints the answer OVER the prompt.
+# The painters emit only SGR (ESC[...m), so that is what is consumed.
+_tuish_prompt_fence ()
+{
+	_tuish_pf_in=$1
+	_tuish_pf_out=''
+	_tuish_pf_esc=$(printf '\033')
+	_tuish_pf_so=$(printf '\001')
+	_tuish_pf_si=$(printf '\002')
+	while :
+	do
+		case $_tuish_pf_in in
+			*"${_tuish_pf_esc}["*)
+				_tuish_pf_pre=${_tuish_pf_in%%"${_tuish_pf_esc}["*}
+				_tuish_pf_rest=${_tuish_pf_in#*"${_tuish_pf_esc}["}
+				case $_tuish_pf_rest in
+					*m*) ;;
+					*) _tuish_pf_out=$_tuish_pf_out$_tuish_pf_in; break ;;
+				esac
+				_tuish_pf_sgr=${_tuish_pf_rest%%m*}
+				_tuish_pf_rest=${_tuish_pf_rest#*m}
+				_tuish_pf_out="${_tuish_pf_out}${_tuish_pf_pre}${_tuish_pf_so}${_tuish_pf_esc}[${_tuish_pf_sgr}m${_tuish_pf_si}"
+				_tuish_pf_in=$_tuish_pf_rest
+				;;
+			*) _tuish_pf_out=$_tuish_pf_out$_tuish_pf_in; break ;;
+		esac
+	done
+	TUISH_PROMPT_FENCED=$_tuish_pf_out
+	return 0
+}
+
+# _tuish_prompt_tab_set MACRO — TAB inserts MACRO at this prompt; empty =
+# readline's filename completion. Readline is the only backend with a TAB; a
+# shell without it is a no-op. `bind` in a non-interactive shell warns on
+# stderr and still returns 0, and the binding does reach a later `read -e`
+# (measured through a pty), so stderr is dropped and the status ignored.
+_tuish_prompt_tab_set ()
+{
+	test "${_tuish_readline:-0}" -eq 1 || return 0
+	if test -n "${1:-}"
+	then
+		bind "\"\\t\": \"$1\"" 2>/dev/null || :
+	else
+		bind '"\t": complete' 2>/dev/null || :
+	fi
+	return 0
+}
+
 tuish_prompt ()
 {
 	# ── params ───────────────────────────────────────────────────
@@ -110,7 +338,10 @@ tuish_prompt ()
 	_tuish_prompt_suffix=${3-': '}
 	_tuish_prompt_defidx=${4:-0}
 	_tuish_prompt_looped=${5:-1}
-	_tuish_prompt_invalid=${6:-'Invalid choice'}
+	# '-' not ':-': an explicitly empty message is the documented way to
+	# re-prompt in silence (droste's transcript carries no invalid messages).
+	_tuish_prompt_invalid=${6-'Invalid choice'}
+	TUISH_PROMPT_ANSWER=''
 	case "$_tuish_prompt_looped" in
 		0|false|no|off|none) _tuish_prompt_looped=0;;
 		*) _tuish_prompt_looped=1;;
@@ -149,86 +380,48 @@ tuish_prompt ()
 	fi
 
 	# ── prompt loop ──────────────────────────────────────────────
+	_tuish_prompt_backend
+	TUISH_PROMPT_BACKEND_USED=$_tuish_pb
 	while :
 	do
-		# paint "  PROMPT [X/y/z]: " (no newline)
-		printf '%s' "$TUISH_PROMPT_INDENT"
-		palette_code text
-		printf '%s ' "$_tuish_prompt_text"
-		if test $_tuish_prompt_prose -eq 1
+		if test "$_tuish_pb" = readline
 		then
-			# Prose cluster: [y]es, [N]o, or [c]ase-by-case. Separators are
-			# ", " and ", or " before the LAST option (whatever the count);
-			# the default's letter is capitalised and both letter and label
-			# wear the accent role.
-			_tuish_prompt_i=0
-			_tuish_prompt_nk=${#_tuish_prompt_keys}
-			for _tuish_prompt_tok in $(printf '%s\n' "$_tuish_prompt_choices")
-			do
-				_tuish_prompt_key=${_tuish_prompt_tok%%:*}
-				_tuish_prompt_lab=${_tuish_prompt_tok#*:}
-				if test $_tuish_prompt_i -gt 0
-				then
-					palette_code muted
-					if test $_tuish_prompt_i -eq $((_tuish_prompt_nk - 1))
-					then printf ', or '
-					else printf ', '
-					fi
-				fi
-				palette_code muted
-				printf '['
-				if test $_tuish_prompt_i -eq $_tuish_prompt_defidx
-				then
-					_tuish_prompt_u=$(printf '%s' "$_tuish_prompt_key" | tr 'a-z' 'A-Z')
-					palette_code accent
-					printf '%s' "$_tuish_prompt_u"
-				else
-					palette_code muted
-					printf '%s' "$_tuish_prompt_key"
-				fi
-				palette_code muted
-				printf ']'
-				if test $_tuish_prompt_i -eq $_tuish_prompt_defidx
-				then palette_code accent
-				else palette_code muted
-				fi
-				printf '%s' "$_tuish_prompt_lab"
-				_tuish_prompt_i=$((_tuish_prompt_i + 1))
-			done
+			# readline owns the line: it needs the whole painted prompt, and
+			# the trailing value role leaves what the user types in the answer
+			# color (the terminal echoes it, so the reset follows the read).
+			_tuish_prompt_paint=$( _tuish_prompt_render; palette_code value )
+			_tuish_prompt_fence "$_tuish_prompt_paint"
+			_tuish_prompt_tab_set "$_tuish_prompt_defchar"
+			if IFS= read -e -r -p "$TUISH_PROMPT_FENCED" _tuish_prompt_ans
+			then :
+			else
+				_tuish_prompt_tab_set ''
+				palette_reset
+				TUISH_PROMPT_RESULT=eof
+				TUISH_PROMPT_CHOICE=''
+				TUISH_PROMPT_ANSWER=''
+				return 1
+			fi
+			_tuish_prompt_tab_set ''
+			palette_reset
 		else
-			palette_code muted
-			printf '['
-			_tuish_prompt_rest=$_tuish_prompt_choices
-			_tuish_prompt_i=0
-			while test -n "$_tuish_prompt_rest"
-			do
-				_tuish_prompt_c=${_tuish_prompt_rest%"${_tuish_prompt_rest#?}"}
-				_tuish_prompt_rest=${_tuish_prompt_rest#?}
-				if test $_tuish_prompt_i -gt 0
-				then
-					palette_code muted
-					printf '/'
-				fi
-				if test $_tuish_prompt_i -eq $_tuish_prompt_defidx
-				then
-					_tuish_prompt_u=$(printf '%s' "$_tuish_prompt_c" | tr 'a-z' 'A-Z')
-					palette_code accent
-					printf '%s' "$_tuish_prompt_u"
-				else
-					palette_code muted
-					printf '%s' "$_tuish_prompt_c"
-				fi
-				_tuish_prompt_i=$((_tuish_prompt_i + 1))
-			done
-			palette_code muted
-			printf ']'
+			# paint "  PROMPT [X/y/z]: " (no newline), then open the answer
+			# color for the terminal's own echo.
+			_tuish_prompt_render
+			if test -t 0; then palette_code value; fi
+			if IFS= read -r _tuish_prompt_ans
+			then :
+			else
+				if test -t 0; then palette_reset; fi
+				TUISH_PROMPT_RESULT=eof
+				TUISH_PROMPT_CHOICE=''
+				TUISH_PROMPT_ANSWER=''
+				return 1
+			fi
+			if test -t 0; then palette_reset; fi
 		fi
-		palette_code text
-		printf '%s' "$_tuish_prompt_suffix"
-		palette_reset
-
-		# read + normalize
-		IFS= read -r _tuish_prompt_ans || { TUISH_PROMPT_RESULT=eof; TUISH_PROMPT_CHOICE=''; return 1; }
+		TUISH_PROMPT_ANSWER=$_tuish_prompt_ans
+		if test "$_tuish_pb" = line; then _tuish_prompt_echo_answer; fi
 		_tuish_prompt_ans=${_tuish_prompt_ans#"${_tuish_prompt_ans%%[! ]*}"}
 		_tuish_prompt_ans=${_tuish_prompt_ans%"${_tuish_prompt_ans##*[! ]}"}
 		_tuish_prompt_ans=$(printf '%s' "$_tuish_prompt_ans" | tr 'A-Z' 'a-z')
@@ -378,27 +571,45 @@ tuish_ask_text ()
 {
 	_tuish_text_prompt=$1
 	_tuish_text_def=${2-}
+	TUISH_PROMPT_ANSWER=''
 	_tuish_text_quit=$(printf '%s' "$TUISH_PROMPT_QUIT" | tr 'A-Z' 'a-z')
 
-	# paint "  label [default]: " (no newline)
-	printf '%s' "$TUISH_PROMPT_INDENT"
-	palette_code text
-	printf '%s' "$_tuish_text_prompt"
-	if test -n "$_tuish_text_def"
+	# paint "  label [default]: " (no newline) and read one line
+	_tuish_prompt_backend
+	TUISH_PROMPT_BACKEND_USED=$_tuish_pb
+	if test "$_tuish_pb" = readline
 	then
-		printf ' '
-		palette_code muted
-		printf '['
-		palette_code accent
-		printf '%s' "$_tuish_text_def"
-		palette_code muted
-		printf ']'
+		_tuish_text_paint=$( _tuish_text_render; palette_code value )
+		_tuish_prompt_fence "$_tuish_text_paint"
+		_tuish_prompt_tab_set ''
+		if IFS= read -e -r -p "$TUISH_PROMPT_FENCED" _tuish_text_ans
+		then :
+		else
+			_tuish_prompt_tab_set ''
+			palette_reset
+			TUISH_PROMPT_RESULT=eof
+			TUISH_PROMPT_TEXT=''
+			TUISH_PROMPT_ANSWER=''
+			return 1
+		fi
+		_tuish_prompt_tab_set ''
+		palette_reset
+	else
+		_tuish_text_render
+		if test -t 0; then palette_code value; fi
+		if IFS= read -r _tuish_text_ans
+		then :
+		else
+			if test -t 0; then palette_reset; fi
+			TUISH_PROMPT_RESULT=eof
+			TUISH_PROMPT_TEXT=''
+			TUISH_PROMPT_ANSWER=''
+			return 1
+		fi
+		if test -t 0; then palette_reset; fi
 	fi
-	palette_code text
-	printf ': '
-	palette_reset
-
-	IFS= read -r _tuish_text_ans || { TUISH_PROMPT_RESULT=eof; TUISH_PROMPT_TEXT=''; return 1; }
+	TUISH_PROMPT_ANSWER=$_tuish_text_ans
+	if test "$_tuish_pb" = line; then _tuish_prompt_echo_answer; fi
 
 	# quit: whole answer, trimmed of spaces and case-folded (the value is not
 	# trimmed — this trimmed copy is only for the comparison)

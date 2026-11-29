@@ -414,7 +414,7 @@ tuish_question_begin ()
 	_tuish_q_suffix=${3-': '}
 	_tuish_q_def=${4:-0}
 	_tuish_q_looped=${5:-1}
-	_tuish_q_invalid=${6:-'Invalid choice'}
+	_tuish_q_invalid=${6-'Invalid choice'}
 	_tuish_q_textdef=''
 	_tuish_q_reset
 	return 0
