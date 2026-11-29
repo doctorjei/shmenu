@@ -14,9 +14,9 @@ tuish_need box prompt palette
 # question.
 #
 # This is the layer above prompt.sh / palette.sh / box.sh, shaped after
-# droste's ui.sh: a drawn hierarchy (section/sub/subhdr/explain/banner) and a
-# question that renders a preamble, its menu rows, and then the existing
-# prompt.
+# droste's ui.sh: a drawn hierarchy (section/sub/subhdr/explain/hdr/banner,
+# status rows, inline name lists and subnotes) and a question that renders a
+# preamble, its optional menu rows, and then the existing prompt.
 #
 # The question uses the codebase's register-then-run shape, the same one
 # host.sh uses (tuish_host_begin / tuish_host_slot / tuish_host_commit) and
@@ -67,6 +67,25 @@ _tuish_form_simple ()
 {
 	_tuish_fs_simple=0
 	case "${TUISH_FORM_SIMPLE:-0}" in 1|true|yes|on) _tuish_fs_simple=1;; esac
+	return 0
+}
+
+# _tuish_form_glyph_row STYLE -> _tuish_fgr_h/v/tl/tr/bl/br
+# Select a named row from ord.sh WITHOUT touching box.sh's current style.
+# Droste's banner weights: Unicode double for a normal banner, heavy for a bold
+# one; ASCII uses the rounded row ("." / "'" corners). Sections ask for light.
+_tuish_form_glyph_row ()
+{
+	case "$_tuish_box_backend-$1" in
+		ascii-*)        _tuish_fgr_row=$_tuish_box_a_rounded;;
+		unicode-double) _tuish_fgr_row=$_tuish_box_u_double;;
+		unicode-heavy)  _tuish_fgr_row=$_tuish_box_u_heavy;;
+		unicode-light)  _tuish_fgr_row=$_tuish_box_u_light;;
+		*)              _tuish_fgr_row=$_tuish_box_u_light;;
+	esac
+	set -- $_tuish_fgr_row
+	_tuish_fgr_h=$1;  _tuish_fgr_v=$2
+	_tuish_fgr_tl=$3; _tuish_fgr_tr=$4; _tuish_fgr_bl=$5; _tuish_fgr_br=$6
 	return 0
 }
 
@@ -133,14 +152,14 @@ tuish_section ()
 		printf '\n'
 		return 0
 	fi
-	_tuish_box_glyphs
-	_fs_d=$_tuish_box_h
+	_tuish_form_glyph_row light
+	_fs_d=$_tuish_fgr_h
 	_fs_v=$_fs_name
 	tuish_str_width _fs_v
 	_fs_n=$(( _tuish_fw - TUISH_SWIDTH - 5 ))
 	test "$_fs_n" -lt 1 && _fs_n=1
 	_tuish_repeat "$_fs_d" "$_fs_n"; _fs_fill=$_tuish_rep
-	case "$_fs_intro" in intro) _fs_role=heading;; *) _fs_role=label;; esac
+	case "$_fs_intro" in intro) _fs_role=strong;; *) _fs_role=label;; esac
 	printf '\n'
 	palette_wrap muted "${_fs_d}${_fs_d}"
 	palette_wrap "$_fs_role" " ${_fs_name}"
@@ -169,12 +188,12 @@ tuish_subhdr ()
 }
 
 # tuish_explain TEXT
-# Wrapped, muted explainer above a run of questions.
+# Wrapped italic explainer above a run of questions (palette role note).
 tuish_explain ()
 {
 	test -n "$1" || return 0
 	printf '\n'
-	_tuish_form_wrap "$1" '  ' muted
+	_tuish_form_wrap "$1" '  ' note
 	return 0
 }
 
@@ -187,12 +206,15 @@ tuish_hdr ()
 }
 
 # tuish_banner TEXT [bold] [min-inner-width]
-# A titled 3-line box. The current box backend/style supplies the glyphs; the
-# title is painted apart from the frame. Simple mode prints _Title_.
-# TUISH_BANNER_W is the outer width of the last banner drawn.
+# A titled 3-line box with droste's weights: Unicode double-ruled normally,
+# heavy when bold; ASCII uses the rounded ".'" row. The backend still chooses
+# ASCII vs Unicode, but the banner no longer follows box.sh's current style.
+# Simple mode prints _Title_. TUISH_BANNER_W is the outer width of the last
+# banner drawn.
 tuish_banner ()
 {
-	local _fb_text=$1 _fb_bold=${2:-} _fb_minw=${3:-0} _fb_tw _fb_n _fb_fill _fb_pad _fb_v _fb_trole
+	local _fb_text=$1 _fb_bold=${2:-} _fb_minw=${3:-0} _fb_tw _fb_n _fb_fill _fb_pad _fb_tv _fb_trole
+	local _fb_style _fb_h _fb_gv _fb_tl _fb_tr _fb_bl _fb_br
 	_tuish_form_simple
 	if test "$_tuish_fs_simple" -eq 1
 	then
@@ -202,27 +224,115 @@ tuish_banner ()
 		return 0
 	fi
 	case "$_fb_minw" in ''|*[!0-9]*) _fb_minw=0;; esac
-	_tuish_box_glyphs
-	_fb_v=$_fb_text
-	tuish_str_width _fb_v
+	case "$_fb_bold" in bold) _fb_style=heavy; _fb_trole=heading;; *) _fb_style=double; _fb_trole=title;; esac
+	_tuish_form_glyph_row "$_fb_style"
+	_fb_h=$_tuish_fgr_h;  _fb_gv=$_tuish_fgr_v
+	_fb_tl=$_tuish_fgr_tl; _fb_tr=$_tuish_fgr_tr
+	_fb_bl=$_tuish_fgr_bl; _fb_br=$_tuish_fgr_br
+	_fb_tv=$_fb_text
+	tuish_str_width _fb_tv
 	_fb_tw=$TUISH_SWIDTH
 	_fb_n=$(( _fb_tw + 2 ))
 	if test "$_fb_minw" -gt "$_fb_n"; then _fb_n=$_fb_minw; fi
-	_tuish_repeat "$_tuish_box_h" "$_fb_n"; _fb_fill=$_tuish_rep
+	_tuish_repeat "$_fb_h" "$_fb_n"; _fb_fill=$_tuish_rep
 	_fb_pad=$(( _fb_n - _fb_tw - 1 ))
-	case "$_fb_bold" in bold) _fb_trole=heading;; *) _fb_trole=title;; esac
 	TUISH_BANNER_W=$(( _fb_n + 2 ))
 	printf '\n'
-	palette_wrap muted "  ${_tuish_box_tl}${_fb_fill}${_tuish_box_tr}"
+	palette_wrap muted "  ${_fb_tl}${_fb_fill}${_fb_tr}"
 	printf '\n'
 	printf '  '
-	palette_wrap muted "${_tuish_box_v} "
+	palette_wrap muted "${_fb_gv} "
 	palette_wrap "$_fb_trole" "$_fb_text"
 	_tuish_repeat ' ' "$_fb_pad"
-	palette_wrap muted "${_tuish_rep}${_tuish_box_v}"
+	palette_wrap muted "${_tuish_rep}${_fb_gv}"
 	printf '\n'
-	palette_wrap muted "  ${_tuish_box_bl}${_fb_fill}${_tuish_box_br}"
+	palette_wrap muted "  ${_fb_bl}${_fb_fill}${_fb_br}"
 	printf '\n'
+}
+
+# ─── Status rows (droste's preflight vocabulary) ─────────────────
+# Two-space indent, a backend-appropriate marker, one space, the text. The
+# Unicode markers are two columns; the ASCII markers four. The hint lines up
+# under the text.
+_tuish_form_status ()
+{
+	case "$_tuish_box_backend-$1" in
+		ascii-ok) _tuish_fst_mark='[ok]';;
+		ascii-*)  _tuish_fst_mark='[!!]';;
+		*-ok)     _tuish_fst_mark='✅';;
+		*-note)   _tuish_fst_mark='🔶';;
+		*)        _tuish_fst_mark='🚨';;
+	esac
+	case "$1" in
+		ok)   _tuish_fst_role=success;;
+		note) _tuish_fst_role=warning;;
+		*)    _tuish_fst_role=error;;
+	esac
+	case "$_tuish_box_backend" in ascii) _tuish_fst_ind='       ';; *) _tuish_fst_ind='     ';; esac
+	return 0
+}
+
+tuish_status_ok ()
+{
+	_tuish_form_status ok
+	printf '  %s' "$_tuish_fst_mark"
+	palette_wrap "$_tuish_fst_role" " $1"
+	printf '\n'
+}
+
+tuish_status_note ()
+{
+	_tuish_form_status note
+	printf '  %s' "$_tuish_fst_mark"
+	palette_wrap "$_tuish_fst_role" " $1"
+	printf '\n'
+}
+
+tuish_status_bad ()
+{
+	_tuish_form_status bad
+	printf '  %s' "$_tuish_fst_mark"
+	palette_wrap "$_tuish_fst_role" " $1"
+	printf '\n'
+}
+
+tuish_status_hint ()
+{
+	_tuish_form_status note
+	printf '%s' "$_tuish_fst_ind"
+	palette_wrap text "$1"
+	printf '\n'
+}
+
+# tuish_name_list ROLE NAME...
+# Inline "[a, b, c]": brackets and separators in the body role, the names in
+# ROLE. Prints NO newline, so it can sit inside a sentence or a status row.
+tuish_name_list ()
+{
+	local _nl_role=$1 _nl_first=1 _nl_n
+	shift
+	palette_wrap text '['
+	for _nl_n in "$@"
+	do
+		if test "$_nl_first" -eq 1
+		then _nl_first=0
+		else palette_wrap text ', '
+		fi
+		palette_wrap "$_nl_role" "$_nl_n"
+	done
+	palette_wrap text ']'
+	return 0
+}
+
+# tuish_subnote TEXT
+# An indented follow-on note under an answer, set off by a blank line after it.
+tuish_subnote ()
+{
+	printf '  '
+	palette_wrap error '`->'
+	printf ' '
+	palette_wrap text "$1"
+	printf '\n\n'
 }
 
 # ─── Question model ──────────────────────────────────────────────

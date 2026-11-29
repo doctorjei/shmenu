@@ -49,13 +49,19 @@ assert_eq "$(tuish_explain 'alpha beta gamma delta epsilon zeta eta theta iota k
   eta theta iota kappa" 'explain: wraps to the form width'
 
 # ─── Banner ──────────────────────────────────────────────────────
-_tuish_repeat '─' 4; _bars=$_tuish_rep
+_tuish_repeat '═' 4; _bars=$_tuish_rep
 tuish_banner 'Hi' >"$_tmp"
 assert_eq "$(cat "$_tmp")" "
-  ┌${_bars}┐
-  │ Hi │
-  └${_bars}┘" 'banner: three-line box'
+  ╔${_bars}╗
+  ║ Hi ║
+  ╚${_bars}╝" 'banner: double-ruled by default'
 assert_eq "$TUISH_BANNER_W" 6 'banner: exposes its outer width'
+
+_tuish_repeat '━' 4; _bars=$_tuish_rep
+assert_eq "$(tuish_banner 'Hi' bold)" "
+  ┏${_bars}┓
+  ┃ Hi ┃
+  ┗${_bars}┛" 'banner: bold uses the heavy rule'
 
 TUISH_FORM_SIMPLE=1
 assert_eq "$(tuish_banner 'Hi')" "
@@ -63,11 +69,28 @@ assert_eq "$(tuish_banner 'Hi')" "
 TUISH_FORM_SIMPLE=0
 
 tuish_box_backend ascii
+_tuish_repeat '-' 4; _bars=$_tuish_rep
 assert_eq "$(tuish_banner 'Hi')" "
-  +----+
+  .${_bars}.
   | Hi |
-  +----+" 'banner: follows the ASCII backend'
+  '${_bars}'" 'banner: ASCII uses the rounded rule'
 tuish_box_backend unicode
+
+# ─── Status rows, lists, subnotes ────────────────────────────────
+assert_eq "$(tuish_status_ok 'podman found')" '  ✅ podman found' 'status: ok row'
+assert_eq "$(tuish_status_note 'rootless may need...')" '  🔶 rootless may need...' 'status: note row'
+assert_eq "$(tuish_status_bad 'stty missing')" '  🚨 stty missing' 'status: bad row'
+assert_eq "$(tuish_status_hint 'install coreutils')" '     install coreutils' 'status: hint aligns under the text'
+
+tuish_box_backend ascii
+assert_eq "$(tuish_status_ok 'ok')" '  [ok] ok' 'status: ASCII ok marker'
+assert_eq "$(tuish_status_note 'note')" '  [!!] note' 'status: ASCII note marker'
+assert_eq "$(tuish_status_bad 'bad')" '  [!!] bad' 'status: ASCII bad marker'
+assert_eq "$(tuish_status_hint 'hint')" '       hint' 'status: ASCII hint indent'
+tuish_box_backend unicode
+
+assert_eq "$(tuish_name_list accent alpha beta)" '[alpha, beta]' 'list: inline names'
+assert_eq "$(tuish_subnote 'check it')" '  `-> check it' 'subnote: arrow and indent'
 
 # ─── Question: preamble, rows, prompt, answer mapping ────────────
 tuish_question_begin 'Which option' 'bph' ': ' 1

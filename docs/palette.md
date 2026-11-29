@@ -30,6 +30,7 @@ what the surface is designed around.
 | `path` | `34` | blue — a path / file / link |
 | `value` | `1;36` | bold cyan — a value / answer / input |
 | `text` | `0` | default foreground |
+| `note` | `3` | italic — explainers / follow-on notes |
 | `muted` | `2` | dim / de-emphasized |
 | `strong` | `1` | bold |
 | `label` | `97` | bright white — a field label |

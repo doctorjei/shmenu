@@ -79,6 +79,7 @@ _palette_role ()
 		value)      _palette_sgr='1;36';;   # bold cyan (a value / answer / input)
 		# text
 		text)       _palette_sgr='0';;      # default foreground
+		note)       _palette_sgr='3';;      # italic — explainers / follow-on notes
 		muted)      _palette_sgr='2';;      # dim / de-emphasized
 		strong)     _palette_sgr='1';;      # bold
 		label)      _palette_sgr='97';;     # bright white (a field label)
