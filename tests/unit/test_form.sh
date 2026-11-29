@@ -112,6 +112,46 @@ assert_eq "$(cat "$_tmp")" '
   Second paragraph.
   Pick [A/b]: ' 'question: paragraphs keep a blank line between'
 
+# ─── Question: yes/no with a preamble ────────────────────────────
+tuish_question_begin_yn 'Proceed' 0
+tuish_question_preamble 'This explains the prompt.'
+tuish_question_ask >"$_tmp" 2>&1 <<'EOF'
+y
+EOF
+assert_eq "$TUISH_PROMPT_RESULT" choice 'yn: result is choice'
+assert_eq "$TUISH_PROMPT_BOOL" 1 'yn: bool set'
+assert_eq "$(cat "$_tmp")" '
+  This explains the prompt.
+  Proceed [Y/n]? ' 'yn: preamble + prompt'
+
+# ─── Question: text and path ─────────────────────────────────────
+tuish_question_begin_text 'Name' 'def'
+tuish_question_ask >"$_tmp" 2>&1 <<'EOF'
+value
+EOF
+assert_eq "$TUISH_PROMPT_RESULT" text 'text: result is text'
+assert_eq "$TUISH_PROMPT_TEXT" value 'text: answer'
+assert_eq "$(cat "$_tmp")" '  Name [def]: ' 'text: prompt with default'
+
+tuish_question_begin_text 'Name'
+tuish_question_ask >"$_tmp" 2>&1 <<'EOF'
+value
+EOF
+assert_eq "$(cat "$_tmp")" '  Name: ' 'text: prompt without default'
+
+tuish_question_begin_path 'Path' '~/x'
+tuish_question_ask >"$_tmp" 2>&1 <<'EOF'
+/tmp/y
+EOF
+assert_eq "$TUISH_PROMPT_TEXT" /tmp/y 'path: answer'
+assert_eq "$(cat "$_tmp")" '  Path [~/x]: ' 'path: prompt'
+assert_eq "$TUISH_PROMPT_COMPLETE" '' 'path: completion hint restored'
+
+tuish_question_begin_yn 'Proceed' 0
+if _err=$(tuish_question_item y 'Yes' 2>&1); then _rc=0; else _rc=$?; fi
+assert_eq "$_rc" 1 'non-choice: items rejected'
+assert_contains "$_err" 'only for choice' 'non-choice: item message'
+
 # ─── Validation ──────────────────────────────────────────────────
 if _err=$(tuish_question_begin 'Pick' '' 2>&1); then _rc=0; else _rc=$?; fi
 assert_eq "$_rc" 1 'validation: empty options rejected'

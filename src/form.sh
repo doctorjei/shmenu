@@ -229,6 +229,8 @@ tuish_banner ()
 # begin -> (preamble | item)* -> ask. Mirrors host.sh's declare/commit split.
 
 _tuish_q_active=0
+_tuish_q_kind=''
+_tuish_q_textdef=''
 _tuish_q_us=$(printf '\037')
 _tuish_q_rs=$(printf '\036')
 
@@ -261,31 +263,97 @@ _tuish_q_default ()
 	return 0
 }
 
+# _tuish_q_check_def VALUE — DEFAULT_ENTRY must be -1 or a small integer.
+_tuish_q_check_def ()
+{
+	case "$1" in
+		-1|[0-9]|[0-9][0-9]|[0-9][0-9][0-9]) return 0;;
+	esac
+	printf 'tuish: question: DEFAULT_ENTRY must be -1 or an integer\n' >&2
+	return 1
+}
+
+# _tuish_q_reset — start a fresh block. The begin function sets the kind and
+# prompt fields first; everything a previous block accumulated is dropped.
+_tuish_q_reset ()
+{
+	_tuish_q_pre=''
+	_tuish_q_recs=''
+	_tuish_q_seen=''
+	_tuish_q_n=0
+	_tuish_q_active=1
+	return 0
+}
+
 # tuish_question_begin PROMPT OPTIONS [SUFFIX] [DEFAULT_ENTRY] [LOOPED] [INVALID_MSG]
-# Reset the block and record the prompt spec. Same argument order as
-# tuish_prompt, so a caller can move between them without reshuffling.
+# A choice question. Reset the block and record the prompt spec. Same argument
+# order as tuish_prompt, so a caller can move between them without reshuffling.
 tuish_question_begin ()
 {
-	case "${4:-0}" in
-		-1|[0-9]|[0-9][0-9]|[0-9][0-9][0-9]) ;;
-		*) printf 'tuish: question: DEFAULT_ENTRY must be -1 or an integer\n' >&2; return 1;;
-	esac
+	_tuish_q_check_def "${4:-0}" || return 1
 	if test -z "${2:-}"
 	then
 		printf 'tuish: question: OPTIONS is empty\n' >&2
 		return 1
 	fi
+	_tuish_q_kind=choice
 	_tuish_q_prompt=$1
 	_tuish_q_opts=$2
 	_tuish_q_suffix=${3-': '}
 	_tuish_q_def=${4:-0}
 	_tuish_q_looped=${5:-1}
 	_tuish_q_invalid=${6:-'Invalid choice'}
-	_tuish_q_pre=''
-	_tuish_q_recs=''
-	_tuish_q_seen=''
-	_tuish_q_n=0
-	_tuish_q_active=1
+	_tuish_q_textdef=''
+	_tuish_q_reset
+	return 0
+}
+
+# tuish_question_begin_yn PROMPT [DEFAULT_ENTRY=0]
+# A yes/no question; the prompt renders "  PROMPT [Y/n]? ".
+tuish_question_begin_yn ()
+{
+	_tuish_q_check_def "${2:-0}" || return 1
+	_tuish_q_kind=yn
+	_tuish_q_prompt=$1
+	_tuish_q_opts='yn'
+	_tuish_q_suffix='? '
+	_tuish_q_def=${2:-0}
+	_tuish_q_looped=1
+	_tuish_q_invalid='Please answer y or n'
+	_tuish_q_textdef=''
+	_tuish_q_reset
+	return 0
+}
+
+# tuish_question_begin_text PROMPT [DEFAULT]
+# A free-text question; ask calls tuish_ask_text.
+tuish_question_begin_text ()
+{
+	_tuish_q_kind=text
+	_tuish_q_prompt=$1
+	_tuish_q_opts=''
+	_tuish_q_suffix=': '
+	_tuish_q_def=0
+	_tuish_q_looped=1
+	_tuish_q_invalid=''
+	_tuish_q_textdef=${2-}
+	_tuish_q_reset
+	return 0
+}
+
+# tuish_question_begin_path PROMPT [DEFAULT]
+# A path question; ask calls tuish_ask_path (completion seam included).
+tuish_question_begin_path ()
+{
+	_tuish_q_kind=path
+	_tuish_q_prompt=$1
+	_tuish_q_opts=''
+	_tuish_q_suffix=': '
+	_tuish_q_def=0
+	_tuish_q_looped=1
+	_tuish_q_invalid=''
+	_tuish_q_textdef=${2-}
+	_tuish_q_reset
 	return 0
 }
 
@@ -317,6 +385,11 @@ tuish_question_preamble ()
 tuish_question_item ()
 {
 	_tuish_q_need_begin || return 1
+	if test "$_tuish_q_kind" != choice
+	then
+		printf 'tuish: question: menu items are only for choice questions\n' >&2
+		return 1
+	fi
 	local _qi_l=$1 _qi_lab=${2:-} _qi_t=${3:-} _qi_up
 	case "$_qi_l" in
 		[a-z0-9]) ;;
@@ -354,83 +427,102 @@ tuish_question_ask ()
 	_tuish_q_need_begin || return 1
 	local _qa_rc=0 _qa_max=0 _qa_rest _qa_rec _qa_l _qa_lab _qa_t
 	local _qa_tw _qa_pad _qa_defl _qa_dl _qa_tmp _qa_v
-	if test -n "$_tuish_q_pre"; then tuish_explain "$_tuish_q_pre"; fi
-	_tuish_q_default; _qa_defl=$_tuish_q_defl
-
-	# Pass 1: widest label, so the tails share one column.
-	_qa_rest=$_tuish_q_recs
-	while test -n "$_qa_rest"
-	do
-		_qa_rec=${_qa_rest%%"$_tuish_q_rs"*}
-		_qa_rest=${_qa_rest#*"$_tuish_q_rs"}
-		_qa_lab=${_qa_rec#*"$_tuish_q_us"}
-		_qa_lab=${_qa_lab%%"$_tuish_q_us"*}
-		_qa_v=$_qa_lab
-		tuish_str_width _qa_v
-		if test "$TUISH_SWIDTH" -gt "$_qa_max"; then _qa_max=$TUISH_SWIDTH; fi
-	done
-
-	# Pass 2: the rows.
-	_qa_rest=$_tuish_q_recs
-	while test -n "$_qa_rest"
-	do
-		_qa_rec=${_qa_rest%%"$_tuish_q_rs"*}
-		_qa_rest=${_qa_rest#*"$_tuish_q_rs"}
-		_qa_l=${_qa_rec%%"$_tuish_q_us"*}
-		_qa_tmp=${_qa_rec#*"$_tuish_q_us"}
-		_qa_lab=${_qa_tmp%%"$_tuish_q_us"*}
-		_qa_t=${_qa_tmp#*"$_tuish_q_us"}
-		_qa_v=$_qa_lab
-		tuish_str_width _qa_v
-		_qa_tw=$TUISH_SWIDTH
-		_qa_dl=$_qa_l
-		if test "$_qa_l" = "$_qa_defl"
-		then
-			_tuish_form_upper "$_qa_l"
-			_qa_dl=$_tuish_form_uc
-		fi
-		printf '  '
-		palette_wrap muted '['
-		if test "$_qa_l" = "$_qa_defl"
-		then palette_wrap accent "$_qa_dl"
-		else palette_wrap text "$_qa_dl"
-		fi
-		palette_wrap muted ']'
-		if test "$_qa_l" = "$_qa_defl"
-		then palette_wrap accent "$_qa_lab"
-		else palette_wrap text "$_qa_lab"
-		fi
-		if test -n "$_qa_t"
-		then
-			_qa_pad=$(( _qa_max - _qa_tw + 2 ))
-			_tuish_repeat ' ' "$_qa_pad"
-			palette_wrap muted "${_tuish_rep}${_qa_t}"
-		fi
-		printf '\n'
-	done
-
-	if tuish_prompt "$_tuish_q_prompt" "$_tuish_q_opts" "$_tuish_q_suffix" \
-	                "$_tuish_q_def" "$_tuish_q_looped" "$_tuish_q_invalid"
-	then _qa_rc=0; else _qa_rc=$?; fi
-
 	TUISH_QUESTION_LABEL=''
 	TUISH_QUESTION_TAIL=''
-	if test "$TUISH_PROMPT_RESULT" = choice && test -n "$TUISH_PROMPT_CHOICE"
+	TUISH_PROMPT_CHOICE=''
+	TUISH_PROMPT_BOOL=''
+	TUISH_PROMPT_TEXT=''
+	if test -n "$_tuish_q_pre"; then tuish_explain "$_tuish_q_pre"; fi
+
+	if test "$_tuish_q_kind" = choice
 	then
+		_tuish_q_default; _qa_defl=$_tuish_q_defl
+
+		# Pass 1: widest label, so the tails share one column.
+		_qa_rest=$_tuish_q_recs
+		while test -n "$_qa_rest"
+		do
+			_qa_rec=${_qa_rest%%"$_tuish_q_rs"*}
+			_qa_rest=${_qa_rest#*"$_tuish_q_rs"}
+			_qa_lab=${_qa_rec#*"$_tuish_q_us"}
+			_qa_lab=${_qa_lab%%"$_tuish_q_us"*}
+			_qa_v=$_qa_lab
+			tuish_str_width _qa_v
+			if test "$TUISH_SWIDTH" -gt "$_qa_max"; then _qa_max=$TUISH_SWIDTH; fi
+		done
+
+		# Pass 2: the rows.
 		_qa_rest=$_tuish_q_recs
 		while test -n "$_qa_rest"
 		do
 			_qa_rec=${_qa_rest%%"$_tuish_q_rs"*}
 			_qa_rest=${_qa_rest#*"$_tuish_q_rs"}
 			_qa_l=${_qa_rec%%"$_tuish_q_us"*}
-			if test "$_qa_l" = "$TUISH_PROMPT_CHOICE"
+			_qa_tmp=${_qa_rec#*"$_tuish_q_us"}
+			_qa_lab=${_qa_tmp%%"$_tuish_q_us"*}
+			_qa_t=${_qa_tmp#*"$_tuish_q_us"}
+			_qa_v=$_qa_lab
+			tuish_str_width _qa_v
+			_qa_tw=$TUISH_SWIDTH
+			_qa_dl=$_qa_l
+			if test "$_qa_l" = "$_qa_defl"
 			then
-				_qa_tmp=${_qa_rec#*"$_tuish_q_us"}
-				TUISH_QUESTION_LABEL=${_qa_tmp%%"$_tuish_q_us"*}
-				TUISH_QUESTION_TAIL=${_qa_tmp#*"$_tuish_q_us"}
-				break
+				_tuish_form_upper "$_qa_l"
+				_qa_dl=$_tuish_form_uc
 			fi
+			printf '  '
+			palette_wrap muted '['
+			if test "$_qa_l" = "$_qa_defl"
+			then palette_wrap accent "$_qa_dl"
+			else palette_wrap text "$_qa_dl"
+			fi
+			palette_wrap muted ']'
+			if test "$_qa_l" = "$_qa_defl"
+			then palette_wrap accent "$_qa_lab"
+			else palette_wrap text "$_qa_lab"
+			fi
+			if test -n "$_qa_t"
+			then
+				_qa_pad=$(( _qa_max - _qa_tw + 2 ))
+				_tuish_repeat ' ' "$_qa_pad"
+				palette_wrap muted "${_tuish_rep}${_qa_t}"
+			fi
+			printf '\n'
 		done
+
+		if tuish_prompt "$_tuish_q_prompt" "$_tuish_q_opts" "$_tuish_q_suffix" \
+		                "$_tuish_q_def" "$_tuish_q_looped" "$_tuish_q_invalid"
+		then _qa_rc=0; else _qa_rc=$?; fi
+
+		if test "$TUISH_PROMPT_RESULT" = choice && test -n "$TUISH_PROMPT_CHOICE"
+		then
+			_qa_rest=$_tuish_q_recs
+			while test -n "$_qa_rest"
+			do
+				_qa_rec=${_qa_rest%%"$_tuish_q_rs"*}
+				_qa_rest=${_qa_rest#*"$_tuish_q_rs"}
+				_qa_l=${_qa_rec%%"$_tuish_q_us"*}
+				if test "$_qa_l" = "$TUISH_PROMPT_CHOICE"
+				then
+					_qa_tmp=${_qa_rec#*"$_tuish_q_us"}
+					TUISH_QUESTION_LABEL=${_qa_tmp%%"$_tuish_q_us"*}
+					TUISH_QUESTION_TAIL=${_qa_tmp#*"$_tuish_q_us"}
+					break
+				fi
+			done
+		fi
+	elif test "$_tuish_q_kind" = yn
+	then
+		if tuish_ask_yn "$_tuish_q_prompt" "$_tuish_q_def"
+		then _qa_rc=0; else _qa_rc=$?; fi
+	elif test "$_tuish_q_kind" = text
+	then
+		if tuish_ask_text "$_tuish_q_prompt" "$_tuish_q_textdef"
+		then _qa_rc=0; else _qa_rc=$?; fi
+	elif test "$_tuish_q_kind" = path
+	then
+		if tuish_ask_path "$_tuish_q_prompt" "$_tuish_q_textdef"
+		then _qa_rc=0; else _qa_rc=$?; fi
 	fi
 
 	_tuish_q_active=0
