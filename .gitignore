@@ -1,0 +1,4 @@
+# Editor swap/backup files (nano, vim): editor state, not project content.
+*.swp
+.*.swp
+*~
