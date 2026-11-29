@@ -1,0 +1,141 @@
+#!/bin/sh
+
+# SPDX-FileCopyrightText: 2026 Jei Blanchard <jjb@eng.ufl.edu>
+#
+# SPDX-License-Identifier: ISC
+
+# Unit tests for the line-based form layer: section hierarchy and the
+# register-then-run question model. Rendering is checked with palette off and a
+# fixed width, so the expected strings are plain characters.
+
+set -euf
+
+TESTS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+. "$TESTS_DIR/lib/test_framework.sh"
+
+PALETTE_ANSI=0
+export PALETTE_ANSI
+TUISH_FORM_WIDTH=40
+
+_tuish_src_dir="$TESTS_DIR/../src"
+. "$_tuish_src_dir/compat.sh"
+tuish_need form
+
+_tmp="${TMPDIR:-/tmp}/shmenu-test-form.$$"
+trap 'rm -f "$_tmp"' 0
+
+printf 'Unit tests: form layer (sections / question)\n'
+
+# ─── Section hierarchy ───────────────────────────────────────────
+_tuish_repeat '─' 29; _fill=$_tuish_rep
+assert_eq "$(tuish_section 'Network')" "
+── Network ${_fill}" 'section: divider bytes'
+
+TUISH_FORM_SIMPLE=1
+assert_eq "$(tuish_section 'Network')" "
+**Network**" 'section: simple form'
+TUISH_FORM_SIMPLE=0
+
+assert_eq "$(tuish_sub 'How should the box reach the network?')" "
+  How should the box reach the network?" 'sub: indent and blank line'
+
+assert_eq "$(tuish_subhdr 'Ports')" "
+  Ports" 'subhdr: heavier grouping line'
+
+assert_eq "$(tuish_hdr 'Title')" 'Title' 'hdr: plain header'
+
+assert_eq "$(tuish_explain 'alpha beta gamma delta epsilon zeta eta theta iota kappa')" "
+  alpha beta gamma delta epsilon zeta
+  eta theta iota kappa" 'explain: wraps to the form width'
+
+# ─── Banner ──────────────────────────────────────────────────────
+_tuish_repeat '─' 4; _bars=$_tuish_rep
+tuish_banner 'Hi' >"$_tmp"
+assert_eq "$(cat "$_tmp")" "
+  ┌${_bars}┐
+  │ Hi │
+  └${_bars}┘" 'banner: three-line box'
+assert_eq "$TUISH_BANNER_W" 6 'banner: exposes its outer width'
+
+TUISH_FORM_SIMPLE=1
+assert_eq "$(tuish_banner 'Hi')" "
+  _Hi_" 'banner: simple form'
+TUISH_FORM_SIMPLE=0
+
+tuish_box_backend ascii
+assert_eq "$(tuish_banner 'Hi')" "
+  +----+
+  | Hi |
+  +----+" 'banner: follows the ASCII backend'
+tuish_box_backend unicode
+
+# ─── Question: preamble, rows, prompt, answer mapping ────────────
+tuish_question_begin 'Which option' 'bph' ': ' 1
+tuish_question_preamble 'Some context before the menu.'
+tuish_question_item b 'Bridge' 'share the host network'
+tuish_question_item p 'Ports' 'publish selected ports'
+tuish_question_item h 'Host-only' 'no external access'
+tuish_question_ask >"$_tmp" 2>&1 <<'EOF'
+h
+EOF
+assert_eq "$TUISH_PROMPT_RESULT" choice 'question: result is choice'
+assert_eq "$TUISH_PROMPT_CHOICE" h 'question: chosen letter'
+assert_eq "$TUISH_QUESTION_LABEL" 'Host-only' 'question: row label mapped'
+assert_eq "$TUISH_QUESTION_TAIL" 'no external access' 'question: row tail mapped'
+assert_eq "$(cat "$_tmp")" '
+  Some context before the menu.
+  [b]Bridge     share the host network
+  [P]Ports      publish selected ports
+  [h]Host-only  no external access
+  Which option [b/P/h]: ' 'question: preamble, aligned rows and prompt'
+
+# ─── Question: no items, no preamble ─────────────────────────────
+tuish_question_begin 'Proceed' 'yn' '? ' 0
+tuish_question_ask >"$_tmp" 2>&1 <<'EOF'
+y
+EOF
+assert_eq "$TUISH_PROMPT_CHOICE" y 'itemless: choice'
+assert_eq "$(cat "$_tmp")" '  Proceed [Y/n]? ' 'itemless: prompt only'
+assert_eq "$TUISH_QUESTION_LABEL" '' 'itemless: no label'
+assert_eq "$TUISH_QUESTION_TAIL" '' 'itemless: no tail'
+
+# ─── Question: multi-paragraph preamble ──────────────────────────
+tuish_question_begin 'Pick' 'ab' ': ' 0
+tuish_question_preamble 'First paragraph.'
+tuish_question_preamble 'Second paragraph.'
+tuish_question_ask >"$_tmp" 2>&1 <<'EOF'
+a
+EOF
+assert_eq "$(cat "$_tmp")" '
+  First paragraph.
+
+  Second paragraph.
+  Pick [A/b]: ' 'question: paragraphs keep a blank line between'
+
+# ─── Validation ──────────────────────────────────────────────────
+if _err=$(tuish_question_begin 'Pick' '' 2>&1); then _rc=0; else _rc=$?; fi
+assert_eq "$_rc" 1 'validation: empty options rejected'
+assert_contains "$_err" 'OPTIONS is empty' 'validation: empty options message'
+
+if _err=$(tuish_question_begin 'Pick' 'ab' ': ' x 2>&1); then _rc=0; else _rc=$?; fi
+assert_eq "$_rc" 1 'validation: non-numeric default rejected'
+assert_contains "$_err" 'DEFAULT_ENTRY' 'validation: default message'
+
+tuish_question_begin 'Pick' 'ab' ': ' 0
+if _err=$(tuish_question_item z 'Zed' 2>&1); then _rc=0; else _rc=$?; fi
+assert_eq "$_rc" 1 'validation: letter not in options'
+assert_contains "$_err" 'not in OPTIONS' 'validation: membership message'
+
+tuish_question_item a 'A'
+if _err=$(tuish_question_item a 'Again' 2>&1); then _rc=0; else _rc=$?; fi
+assert_eq "$_rc" 1 'validation: duplicate letter'
+assert_contains "$_err" 'duplicate item letter' 'validation: duplicate message'
+
+tuish_question_ask >"$_tmp" 2>&1 <<'EOF'
+a
+EOF
+if _err=$(tuish_question_item b 'After ask' 2>&1); then _rc=0; else _rc=$?; fi
+assert_eq "$_rc" 1 'validation: item before begin rejected'
+assert_contains "$_err" 'begin first' 'validation: begin-first message'
+
+test_summary

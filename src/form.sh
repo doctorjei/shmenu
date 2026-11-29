@@ -1,0 +1,442 @@
+# SPDX-FileCopyrightText: 2026 Jei Blanchard <jjb@eng.ufl.edu>
+#
+# SPDX-License-Identifier: ISC
+
+# Load guard: skip re-definition if already sourced (see tui.sh).
+if test -n "${_tuish_form_loaded:-}"; then return 0; fi
+_tuish_form_loaded=1
+
+# Dependencies (auto-sourced): box (glyph rows), prompt (the choice prompt),
+# palette (semantic roles). box pulls ord and str; prompt pulls palette.
+tuish_need box prompt palette
+
+# src/form.sh — line-based forms: sections, hierarchy, and the composite
+# question.
+#
+# This is the layer above prompt.sh / palette.sh / box.sh, shaped after
+# droste's ui.sh: a drawn hierarchy (section/sub/subhdr/explain/banner) and a
+# question that renders a preamble, its menu rows, and then the existing
+# prompt.
+#
+# The question uses the codebase's register-then-run shape, the same one
+# host.sh uses (tuish_host_begin / tuish_host_slot / tuish_host_commit) and
+# tuish_bind uses for its dispatch table: begin resets the block, item appends
+# a row, ask renders and reads. Nothing is a subshell; results live in
+# caller variables.
+#
+# The option string is the prompt's source of truth. Menu rows are an OPTIONAL
+# display layer validated against it, so an itemless question is simply begin
+# -> (preamble) -> ask. Item letters are lowercase; the default row's letter is
+# capitalised for display, exactly as the prompt capitalises it.
+#
+# Configuration (read at call time):
+#   TUISH_FORM_WIDTH   drawn width; 0 = auto (78, clamped to COLUMNS-1; floor 40)
+#   TUISH_FORM_SIMPLE  1/true/yes/on = **Section** / _Banner_, no rules
+#
+# Results (after tuish_question_ask):
+#   TUISH_PROMPT_RESULT / _CHOICE / _BOOL   the prompt layer's
+#   TUISH_QUESTION_LABEL / _TAIL            the chosen row's fields; '' if none
+
+TUISH_FORM_WIDTH=${TUISH_FORM_WIDTH:-0}
+TUISH_FORM_SIMPLE=${TUISH_FORM_SIMPLE:-0}
+TUISH_BANNER_W=0
+
+_tuish_form_nl='
+'
+
+# ─── Width and modes ─────────────────────────────────────────────
+
+_tuish_form_width ()
+{
+	_tuish_fw=${TUISH_FORM_WIDTH:-0}
+	case "$_tuish_fw" in ''|*[!0-9]*) _tuish_fw=0;; esac
+	if test "$_tuish_fw" -le 0
+	then
+		_tuish_fw=78
+		case "${COLUMNS:-}" in
+			''|*[!0-9]*) ;;
+			*) if test "$COLUMNS" -gt 1 && test $((COLUMNS - 1)) -lt "$_tuish_fw"
+			   then _tuish_fw=$((COLUMNS - 1)); fi;;
+		esac
+	fi
+	test "$_tuish_fw" -lt 40 && _tuish_fw=40
+	return 0
+}
+
+_tuish_form_simple ()
+{
+	_tuish_fs_simple=0
+	case "${TUISH_FORM_SIMPLE:-0}" in 1|true|yes|on) _tuish_fs_simple=1;; esac
+	return 0
+}
+
+# ─── Text wrapping ───────────────────────────────────────────────
+# _tuish_form_wrap TEXT PREFIX ROLE
+# Print TEXT wrapped to the form width; every line is indented by PREFIX and
+# painted in ROLE. Embedded newlines are hard breaks (a blank input line prints
+# a blank line), so a caller can pass a paragraph block. A word longer than the
+# budget is kept whole rather than split.
+_tuish_form_wrap ()
+{
+	local _fw_text=$1 _fw_pre=$2 _fw_role=$3
+	local _fw_rest _fw_line _fw_word _fw_out _fw_cur _fw_ww _fw_budget _fw_v
+	_tuish_form_width
+	_fw_budget=$(( _tuish_fw - ${#_fw_pre} ))
+	test "$_fw_budget" -lt 1 && _fw_budget=1
+	_fw_rest=$_fw_text
+	while test -n "$_fw_rest"
+	do
+		case "$_fw_rest" in
+			*"$_tuish_form_nl"*) _fw_line=${_fw_rest%%"$_tuish_form_nl"*}
+			                    _fw_rest=${_fw_rest#*"$_tuish_form_nl"} ;;
+			*) _fw_line=$_fw_rest; _fw_rest='' ;;
+		esac
+		set -- $_fw_line
+		if test $# -eq 0
+		then printf '\n'; continue; fi
+		_fw_out='' _fw_cur=0
+		for _fw_word in "$@"
+		do
+			_fw_v=$_fw_word
+			tuish_str_width _fw_v
+			_fw_ww=$TUISH_SWIDTH
+			if test "$_fw_cur" -eq 0
+			then _fw_out=$_fw_word; _fw_cur=$_fw_ww
+			elif test $((_fw_cur + 1 + _fw_ww)) -le "$_fw_budget"
+			then _fw_out="${_fw_out} ${_fw_word}"; _fw_cur=$((_fw_cur + 1 + _fw_ww))
+			else
+				palette_wrap "$_fw_role" "${_fw_pre}${_fw_out}"
+				printf '\n'
+				_fw_out=$_fw_word; _fw_cur=$_fw_ww
+			fi
+		done
+		if test -n "$_fw_out"
+		then palette_wrap "$_fw_role" "${_fw_pre}${_fw_out}"; printf '\n'; fi
+	done
+	return 0
+}
+
+# ─── Section hierarchy ───────────────────────────────────────────
+
+# tuish_section NAME [intro]
+# A divider on its own line: "── Name ─────…". The intro style uses the
+# heavier role droste gives its opening sections. Simple mode prints **Name**.
+tuish_section ()
+{
+	local _fs_name=$1 _fs_intro=${2:-} _fs_role _fs_d _fs_n _fs_fill _fs_v
+	_tuish_form_width
+	_tuish_form_simple
+	if test "$_tuish_fs_simple" -eq 1
+	then
+		printf '\n'
+		palette_wrap label "**${_fs_name}**"
+		printf '\n'
+		return 0
+	fi
+	_tuish_box_glyphs
+	_fs_d=$_tuish_box_h
+	_fs_v=$_fs_name
+	tuish_str_width _fs_v
+	_fs_n=$(( _tuish_fw - TUISH_SWIDTH - 5 ))
+	test "$_fs_n" -lt 1 && _fs_n=1
+	_tuish_repeat "$_fs_d" "$_fs_n"; _fs_fill=$_tuish_rep
+	case "$_fs_intro" in intro) _fs_role=heading;; *) _fs_role=label;; esac
+	printf '\n'
+	palette_wrap muted "${_fs_d}${_fs_d}"
+	palette_wrap "$_fs_role" " ${_fs_name}"
+	palette_wrap muted " ${_fs_fill}${_fs_d}"
+	printf '\n'
+}
+
+# tuish_sub TEXT [intro]
+# Underlined subtitle under a section, indented two spaces.
+tuish_sub ()
+{
+	local _fsub_role=subtitle
+	case "${2:-}" in intro) _fsub_role=muted;; esac
+	printf '\n'
+	palette_wrap "$_fsub_role" "  $1"
+	printf '\n'
+}
+
+# tuish_subhdr TEXT
+# The heavier grouping line inside a section, indented two spaces.
+tuish_subhdr ()
+{
+	printf '\n'
+	palette_wrap heading "  $1"
+	printf '\n'
+}
+
+# tuish_explain TEXT
+# Wrapped, muted explainer above a run of questions.
+tuish_explain ()
+{
+	test -n "$1" || return 0
+	printf '\n'
+	_tuish_form_wrap "$1" '  ' muted
+	return 0
+}
+
+# tuish_hdr TEXT
+# A plain bold header, no indent and no leading blank (droste's hdr).
+tuish_hdr ()
+{
+	palette_wrap strong "$1"
+	printf '\n'
+}
+
+# tuish_banner TEXT [bold] [min-inner-width]
+# A titled 3-line box. The current box backend/style supplies the glyphs; the
+# title is painted apart from the frame. Simple mode prints _Title_.
+# TUISH_BANNER_W is the outer width of the last banner drawn.
+tuish_banner ()
+{
+	local _fb_text=$1 _fb_bold=${2:-} _fb_minw=${3:-0} _fb_tw _fb_n _fb_fill _fb_pad _fb_v _fb_trole
+	_tuish_form_simple
+	if test "$_tuish_fs_simple" -eq 1
+	then
+		printf '\n'
+		palette_wrap title "  _${_fb_text}_"
+		printf '\n'
+		return 0
+	fi
+	case "$_fb_minw" in ''|*[!0-9]*) _fb_minw=0;; esac
+	_tuish_box_glyphs
+	_fb_v=$_fb_text
+	tuish_str_width _fb_v
+	_fb_tw=$TUISH_SWIDTH
+	_fb_n=$(( _fb_tw + 2 ))
+	if test "$_fb_minw" -gt "$_fb_n"; then _fb_n=$_fb_minw; fi
+	_tuish_repeat "$_tuish_box_h" "$_fb_n"; _fb_fill=$_tuish_rep
+	_fb_pad=$(( _fb_n - _fb_tw - 1 ))
+	case "$_fb_bold" in bold) _fb_trole=heading;; *) _fb_trole=title;; esac
+	TUISH_BANNER_W=$(( _fb_n + 2 ))
+	printf '\n'
+	palette_wrap muted "  ${_tuish_box_tl}${_fb_fill}${_tuish_box_tr}"
+	printf '\n'
+	printf '  '
+	palette_wrap muted "${_tuish_box_v} "
+	palette_wrap "$_fb_trole" "$_fb_text"
+	_tuish_repeat ' ' "$_fb_pad"
+	palette_wrap muted "${_tuish_rep}${_tuish_box_v}"
+	printf '\n'
+	palette_wrap muted "  ${_tuish_box_bl}${_fb_fill}${_tuish_box_br}"
+	printf '\n'
+}
+
+# ─── Question model ──────────────────────────────────────────────
+# begin -> (preamble | item)* -> ask. Mirrors host.sh's declare/commit split.
+
+_tuish_q_active=0
+_tuish_q_us=$(printf '\037')
+_tuish_q_rs=$(printf '\036')
+
+# _tuish_form_upper CHAR -> _tuish_form_uc
+_tuish_form_upper ()
+{
+	case "$1" in
+		[a-z]) _tuish_ord "$1"; eval "_tuish_form_uc=\$_tuish_chr_$(( _tuish_code - 32 ))";;
+		*)     _tuish_form_uc=$1;;
+	esac
+	return 0
+}
+
+# _tuish_q_default -> _tuish_q_defl
+# Lowercase the DEFAULT_ENTRY-th option character ('' when there is none).
+_tuish_q_default ()
+{
+	_tuish_q_defl=''
+	_tuish_q_ds=$_tuish_q_opts
+	_tuish_q_di=$_tuish_q_def
+	test "$_tuish_q_di" -ge 0 || return 0
+	while test "$_tuish_q_di" -gt 0 && test -n "$_tuish_q_ds"
+	do _tuish_q_ds=${_tuish_q_ds#?}; _tuish_q_di=$((_tuish_q_di - 1)); done
+	test "$_tuish_q_di" -eq 0 && test -n "$_tuish_q_ds" || return 0
+	_tuish_q_defl=${_tuish_q_ds%"${_tuish_q_ds#?}"}
+	case "$_tuish_q_defl" in
+		[A-Z]) _tuish_ord "$_tuish_q_defl"
+		       eval "_tuish_q_defl=\$_tuish_chr_$(( _tuish_code + 32 ))";;
+	esac
+	return 0
+}
+
+# tuish_question_begin PROMPT OPTIONS [SUFFIX] [DEFAULT_ENTRY] [LOOPED] [INVALID_MSG]
+# Reset the block and record the prompt spec. Same argument order as
+# tuish_prompt, so a caller can move between them without reshuffling.
+tuish_question_begin ()
+{
+	case "${4:-0}" in
+		-1|[0-9]|[0-9][0-9]|[0-9][0-9][0-9]) ;;
+		*) printf 'tuish: question: DEFAULT_ENTRY must be -1 or an integer\n' >&2; return 1;;
+	esac
+	if test -z "${2:-}"
+	then
+		printf 'tuish: question: OPTIONS is empty\n' >&2
+		return 1
+	fi
+	_tuish_q_prompt=$1
+	_tuish_q_opts=$2
+	_tuish_q_suffix=${3-': '}
+	_tuish_q_def=${4:-0}
+	_tuish_q_looped=${5:-1}
+	_tuish_q_invalid=${6:-'Invalid choice'}
+	_tuish_q_pre=''
+	_tuish_q_recs=''
+	_tuish_q_seen=''
+	_tuish_q_n=0
+	_tuish_q_active=1
+	return 0
+}
+
+_tuish_q_need_begin ()
+{
+	test "$_tuish_q_active" -eq 1 && return 0
+	printf 'tuish: question: call tuish_question_begin first\n' >&2
+	return 1
+}
+
+# tuish_question_preamble TEXT
+# Accumulate a preamble paragraph; ask renders the block with a blank line
+# between paragraphs. The text is wrapped and muted.
+tuish_question_preamble ()
+{
+	_tuish_q_need_begin || return 1
+	test -n "$1" || return 0
+	if test -n "$_tuish_q_pre"
+	then _tuish_q_pre="${_tuish_q_pre}${_tuish_form_nl}${_tuish_form_nl}$1"
+	else _tuish_q_pre=$1
+	fi
+	return 0
+}
+
+# tuish_question_item LETTER LABEL [TAIL]
+# Append one menu row. LETTER must be one lowercase [a-z0-9] present in the
+# block's OPTIONS and not already used. TAIL is right-aligned after the widest
+# label; empty = no tail column.
+tuish_question_item ()
+{
+	_tuish_q_need_begin || return 1
+	local _qi_l=$1 _qi_lab=${2:-} _qi_t=${3:-} _qi_up
+	case "$_qi_l" in
+		[a-z0-9]) ;;
+		*) printf 'tuish: question: item letter must be one lowercase [a-z0-9]: %s\n' "$_qi_l" >&2
+		   return 1;;
+	esac
+	case "$_tuish_q_seen" in
+		*"$_qi_l"*)
+			printf 'tuish: question: duplicate item letter: %s\n' "$_qi_l" >&2
+			return 1;;
+	esac
+	case "$_qi_lab$_qi_t" in
+		*"$_tuish_q_us"*|*"$_tuish_q_rs"*)
+			printf 'tuish: question: label/tail may not contain the record separators\n' >&2
+			return 1;;
+	esac
+	_tuish_form_upper "$_qi_l"; _qi_up=$_tuish_form_uc
+	case "$_tuish_q_opts" in
+		*"$_qi_l"*|*"$_qi_up"*) ;;
+		*) printf 'tuish: question: item letter %s is not in OPTIONS (%s)\n' "$_qi_l" "$_tuish_q_opts" >&2
+		   return 1;;
+	esac
+	_tuish_q_seen="${_tuish_q_seen}${_qi_l}"
+	_tuish_q_n=$((_tuish_q_n + 1))
+	_tuish_q_recs="${_tuish_q_recs}${_qi_l}${_tuish_q_us}${_qi_lab}${_tuish_q_us}${_qi_t}${_tuish_q_rs}"
+	return 0
+}
+
+# tuish_question_ask
+# Render the preamble and rows, run the prompt, and map the answer back to the
+# chosen row. Returns the prompt's status; the prompt result variables are set
+# as usual, plus TUISH_QUESTION_LABEL / TUISH_QUESTION_TAIL.
+tuish_question_ask ()
+{
+	_tuish_q_need_begin || return 1
+	local _qa_rc=0 _qa_max=0 _qa_rest _qa_rec _qa_l _qa_lab _qa_t
+	local _qa_tw _qa_pad _qa_defl _qa_dl _qa_tmp _qa_v
+	if test -n "$_tuish_q_pre"; then tuish_explain "$_tuish_q_pre"; fi
+	_tuish_q_default; _qa_defl=$_tuish_q_defl
+
+	# Pass 1: widest label, so the tails share one column.
+	_qa_rest=$_tuish_q_recs
+	while test -n "$_qa_rest"
+	do
+		_qa_rec=${_qa_rest%%"$_tuish_q_rs"*}
+		_qa_rest=${_qa_rest#*"$_tuish_q_rs"}
+		_qa_lab=${_qa_rec#*"$_tuish_q_us"}
+		_qa_lab=${_qa_lab%%"$_tuish_q_us"*}
+		_qa_v=$_qa_lab
+		tuish_str_width _qa_v
+		if test "$TUISH_SWIDTH" -gt "$_qa_max"; then _qa_max=$TUISH_SWIDTH; fi
+	done
+
+	# Pass 2: the rows.
+	_qa_rest=$_tuish_q_recs
+	while test -n "$_qa_rest"
+	do
+		_qa_rec=${_qa_rest%%"$_tuish_q_rs"*}
+		_qa_rest=${_qa_rest#*"$_tuish_q_rs"}
+		_qa_l=${_qa_rec%%"$_tuish_q_us"*}
+		_qa_tmp=${_qa_rec#*"$_tuish_q_us"}
+		_qa_lab=${_qa_tmp%%"$_tuish_q_us"*}
+		_qa_t=${_qa_tmp#*"$_tuish_q_us"}
+		_qa_v=$_qa_lab
+		tuish_str_width _qa_v
+		_qa_tw=$TUISH_SWIDTH
+		_qa_dl=$_qa_l
+		if test "$_qa_l" = "$_qa_defl"
+		then
+			_tuish_form_upper "$_qa_l"
+			_qa_dl=$_tuish_form_uc
+		fi
+		printf '  '
+		palette_wrap muted '['
+		if test "$_qa_l" = "$_qa_defl"
+		then palette_wrap accent "$_qa_dl"
+		else palette_wrap text "$_qa_dl"
+		fi
+		palette_wrap muted ']'
+		if test "$_qa_l" = "$_qa_defl"
+		then palette_wrap accent "$_qa_lab"
+		else palette_wrap text "$_qa_lab"
+		fi
+		if test -n "$_qa_t"
+		then
+			_qa_pad=$(( _qa_max - _qa_tw + 2 ))
+			_tuish_repeat ' ' "$_qa_pad"
+			palette_wrap muted "${_tuish_rep}${_qa_t}"
+		fi
+		printf '\n'
+	done
+
+	if tuish_prompt "$_tuish_q_prompt" "$_tuish_q_opts" "$_tuish_q_suffix" \
+	                "$_tuish_q_def" "$_tuish_q_looped" "$_tuish_q_invalid"
+	then _qa_rc=0; else _qa_rc=$?; fi
+
+	TUISH_QUESTION_LABEL=''
+	TUISH_QUESTION_TAIL=''
+	if test "$TUISH_PROMPT_RESULT" = choice && test -n "$TUISH_PROMPT_CHOICE"
+	then
+		_qa_rest=$_tuish_q_recs
+		while test -n "$_qa_rest"
+		do
+			_qa_rec=${_qa_rest%%"$_tuish_q_rs"*}
+			_qa_rest=${_qa_rest#*"$_tuish_q_rs"}
+			_qa_l=${_qa_rec%%"$_tuish_q_us"*}
+			if test "$_qa_l" = "$TUISH_PROMPT_CHOICE"
+			then
+				_qa_tmp=${_qa_rec#*"$_tuish_q_us"}
+				TUISH_QUESTION_LABEL=${_qa_tmp%%"$_tuish_q_us"*}
+				TUISH_QUESTION_TAIL=${_qa_tmp#*"$_tuish_q_us"}
+				break
+			fi
+		done
+	fi
+
+	_tuish_q_active=0
+	_tuish_q_pre=''
+	_tuish_q_recs=''
+	_tuish_q_seen=''
+	_tuish_q_n=0
+	return "$_qa_rc"
+}
