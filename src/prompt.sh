@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: ISC
 
-# Load guard: skip re-definition if already sourced (see tui.sh).
+# Load guard: skip re-definition if already sourced (see compat.sh).
 if test -n "${_tuish_prompt_loaded:-}"; then return 0; fi
 _tuish_prompt_loaded=1
 

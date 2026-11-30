@@ -71,8 +71,8 @@ To confirm the surface is general enough, here is droste's installer palette
 (the COLOR ATOMS block of `installer/ui.sh`, 57 semantic atoms → 31 SGR
 strings) expressed on top of it.
 This is a **validation example**, not the design spec. An atom listed before a `·`
-shares a role's exact shade; after a `·` it needs a `palette_set` (or a
-`tuish_style`/`tuish_sgr` call) to reproduce byte-for-byte.
+shares a role's exact shade; after a `·` it needs a `palette_set` to reproduce
+byte-for-byte.
 
 | droste atom | SGR | expressed as |
 |---|---|---|
@@ -108,9 +108,9 @@ shares a role's exact shade; after a `·` it needs a `palette_set` (or a
 | C_TITLE C_SVAL | `1;96` | `palette_set title 1;96` |
 | C_BTITLE | `0;96` | `palette_set title 0;96` |
 
-`CR` (`\r`) and `EL` (`\e[K`) are cursor/erase plumbing, not color — they belong
-to a repaint/drawing layer, out of scope here.
+`CR` (`\r`) and `EL` (`\e[K`) are repaint plumbing, not color — they belong to
+[progress.md](progress.md), not to the palette.
 
 Every one of droste's 57 atoms is therefore expressible — via a role + one
-`palette_set`, or a raw `tuish_style` — without any droste-specific name entering
-this toolkit's API. That is the point: the surface is general; droste is a client.
+`palette_set` — without any droste-specific name entering this toolkit's API.
+That is the point: the surface is general; droste is a client.

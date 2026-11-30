@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: ISC
 
-# Load guard: skip re-definition if already sourced (see tui.sh).
+# Load guard: skip re-definition if already sourced (see compat.sh).
 if test -n "${_tuish_form_loaded:-}"; then return 0; fi
 _tuish_form_loaded=1
 
@@ -18,10 +18,8 @@ tuish_need box prompt palette
 # status rows, inline name lists and subnotes) and a question that renders a
 # preamble, its optional menu rows, and then the existing prompt.
 #
-# The question uses the codebase's register-then-run shape, the same one
-# host.sh uses (tuish_host_begin / tuish_host_slot / tuish_host_commit) and
-# tuish_bind uses for its dispatch table: begin resets the block, item appends
-# a row, ask renders and reads. Nothing is a subshell; results live in
+# The question uses a register-then-run shape: begin resets the block, item
+# appends a row, ask renders and reads. Nothing is a subshell; results live in
 # caller variables.
 #
 # The option string is the prompt's source of truth. It accepts both prompt
@@ -338,7 +336,7 @@ tuish_subnote ()
 }
 
 # ─── Question model ──────────────────────────────────────────────
-# begin -> (preamble | item)* -> ask. Mirrors host.sh's declare/commit split.
+# begin -> (preamble | item)* -> ask. One block at a time, single use.
 
 _tuish_q_active=0
 _tuish_q_kind=''

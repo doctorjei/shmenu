@@ -6,20 +6,14 @@
 
 # Unit test: tuish leaves NOTHING in a caller's namespace.
 #
-# The flip side of test_scope.sh. compat.sh's tuish_fnfix makes `local` mean local on ksh93,
-# but it cannot cover everything: a handful of functions must stay POSIX (the skip list —
-# the trap path, tuish_run, and the string readers that dereference a caller-supplied NAME),
-# and a handful run at SOURCE time, before the fixup exists to be applied. On ksh their
-# locals are globals, permanently.
+# compat.sh's tuish_fnfix makes `local` mean local on ksh93, but it cannot cover everything:
+# a handful of functions must stay POSIX (the skip list — the string readers that dereference
+# a caller-supplied NAME), and a handful run at SOURCE time, before the fixup exists to be
+# applied. On ksh their locals are globals, permanently.
 #
-# That is survivable only if every one of them lives inside a name tuish owns. It did not:
-# tuish used to leave `_i`, `_n`, `_chr`, `_loc`, `_top` and `_bot` sitting in the caller's
-# namespace — the exact names an app gives a loop counter or a layout row, and exactly the
-# collision class that produced the box-border bug. They are prefixed now.
-#
-# This asserts the perimeter, and it is the test that would have caught it: source
-# everything, snapshot the variables, exercise a representative slice of the API, and diff.
-# Anything new that is not tuish's own name is a leak.
+# That is survivable only if every one of them lives inside a name tuish owns. This asserts
+# the perimeter: source the line layer, snapshot the variables, exercise a representative
+# slice of the API, and diff. Anything new that is not tuish's own name is a leak.
 
 set -euf
 
@@ -34,77 +28,71 @@ _ns_names () { set | grep '^[A-Za-z_][A-Za-z0-9_]*=' | sed 's/=.*//' | sort -u |
 # Snapshot BEFORE tuish is sourced at all.
 #
 # That ordering is the whole point. Some of the leaks happen at SOURCE time — ord.sh builds
-# its 256-entry character table, draw.sh probes the locale — and those functions run before
-# tuish_fnfix exists to be applied to them, so their locals are globals on ksh no matter
-# what. Snapshot after sourcing and they are already in the "before" set: invisible.
+# its tables, palette.sh caches its ESC byte — and those lines run before tuish_fnfix exists
+# to be applied to them, so their locals are globals on ksh no matter what. Snapshot after
+# sourcing and they are already in the "before" set: invisible.
 _ns_before=" $(_ns_names) "
 
 . "${_tuish_src_dir}/compat.sh"
 . "${_tuish_src_dir}/ord.sh"
-. "${_tuish_src_dir}/tui.sh"
-. "${_tuish_src_dir}/sgr.sh"
-. "${_tuish_src_dir}/term.sh"
-. "${_tuish_src_dir}/event.sh"
-. "${_tuish_src_dir}/hid.sh"
-. "${_tuish_src_dir}/viewport.sh"
 . "${_tuish_src_dir}/str.sh"
-. "${_tuish_src_dir}/draw.sh"
-. "${_tuish_src_dir}/keybind.sh"
-. "${_tuish_src_dir}/buf.sh"
-. "${_tuish_src_dir}/canvas.sh"
-. "${_tuish_src_dir}/host.sh"
+. "${_tuish_src_dir}/palette.sh"
+. "${_tuish_src_dir}/box.sh"
+. "${_tuish_src_dir}/prompt.sh"
+. "${_tuish_src_dir}/form.sh"
+. "${_tuish_src_dir}/progress.sh"
 
 printf 'Unit tests: namespace hygiene\n'
 
-_tuish_write () { :; }
+# Exercise the SHIPPED configuration: the fixup is part of what an app gets. Source-time
+# leaks have already happened above and are in the before/after diff; this makes the
+# exercised API run with the scoping an app actually has.
+tuish_fnfix
+
 _tuish_out () { :; }
 
-TUISH_LINES=24
-TUISH_COLUMNS=80
-
-# The SOURCE-TIME API, exercised BEFORE tuish_fnfix — because that is when an app calls it,
-# and it is the half of the perimeter that is easiest to forget. examples/editor.sh declares
-# its field set at source time; tuish_ctx_register is called at source time by every module.
-# Neither can rely on the fixup, so both must be prefix-clean by hand. tuish_ctx_declare was
-# not, and leaked `_set` and `_n` until this test grew a case for it.
-_np_field=0
-tuish_ctx_register _np_field
-tuish_ctx_declare _np_set _np_field
-
-tuish_fnfix
-tuish_ctx_create
-TUISH_CTX_ROOT=$TUISH_CTX
-tuish_ctx_activate "$TUISH_CTX_ROOT"
-tuish_ctx_fields _np_set
-tuish_viewport fullscreen
-
-# A representative slice: the drawing path, the string readers (which stay POSIX and so leak
-# by construction on ksh), buffers, the bind table, and the host table.
+# A representative slice: the string readers (which stay POSIX and so leak by construction
+# on ksh), the builders, the palette roles, and the painters (output discarded).
 _ns_probe='hello 中文 world'
 tuish_str_width _ns_probe
 tuish_str_window _ns_probe 1 5
 tuish_str_len _ns_probe
-tuish_begin
-tuish_draw_box 4 4 12 4 style=rounded
-tuish_draw_fill 2 2 6 2
-tuish_text 3 3 'x'
-tuish_clear_region 1 1 4 2
-tuish_end
-tuish_bind 'char q' ':'
-tuish_buf_append NSBUF 'a line'
-tuish_host_begin
-tuish_host_commit
+tuish_str_pad _ns_probe 20
+tuish_str_repeat 'ab' 3
+tuish_box 'ns' >/dev/null
+tuish_box_top 10
+tuish_box_rule 10
+tuish_box_row 10 'x'
+palette_set note 3
+palette_code heading >/dev/null
+palette_wrap muted 'x' >/dev/null
+tuish_section 'Network' >/dev/null
+tuish_sub 'How?' >/dev/null
+tuish_status_ok 'fine' >/dev/null
+tuish_explain 'one two three' >/dev/null
+tuish_banner 'Hi' >/dev/null
+tuish_question_begin 'Pick' 'ab' ': ' 0
+tuish_question_item a 'Alpha' 'first'
+tuish_progress_backend ascii
+tuish_progress_line 40 50 'label' '  50%'
+tuish_progress_block_begin marks 'x' '' 20 >/dev/null
+tuish_progress_block_mark 3
+tuish_progress_block_finish >/dev/null
 
 _ns_leaked=''
 for _ns_v in $(_ns_names)
 do
 	case "$_ns_before" in *" $_ns_v "*) continue ;; esac                      # already existed
-	case "$_ns_v" in _tuish*|TUISH_*|_TUISH_*|_th_*|_tx_*) continue ;; esac   # tuish's own
+	case "$_ns_v" in _tuish*|TUISH_*|_TUISH_*|_palette_*|palette_*|PALETTE_*) continue ;; esac
 	case "$_ns_v" in _ns_*|_np_*) continue ;; esac                                # this test's
 	# compat.sh forces the C locale on purpose, and says so (docs/compatibility.md): every
 	# string operation in the toolkit is byte-oriented. It saves the caller's originals in
 	# _tuish_orig_* first. Declared, not leaked.
-	case "$_ns_v" in LC_ALL|LC_CTYPE) continue ;; esac
+	#
+	# COLUMNS/LINES are the SHELL's special variables: mksh materializes COLUMNS on the
+	# first reference to it (form.sh reads it for the auto width), so it appears in the
+	# diff without tuish assigning anything.
+	case "$_ns_v" in LC_ALL|LC_CTYPE|COLUMNS|LINES) continue ;; esac
 	_ns_leaked="${_ns_leaked}${_ns_leaked:+ }$_ns_v"
 done
 

@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier: ISC
 
-# Test runner for tui.sh — runs unit and integration tests across available shells
+# Test runner for shmenu — runs unit and integration tests across available shells
 
 set -eu
 
@@ -42,7 +42,7 @@ run_test () {
 	_total_suites=$((_total_suites + 1))
 }
 
-# Check if a shell supports tui.sh interactive mode (read -n or read -k)
+# Check if a shell supports interactive integration tests (read -n or read -k)
 # Note: $1 is intentionally unquoted to allow multi-word commands like "busybox sh"
 can_run_interactive () {
 	$1 -c '{ echo 1 | read -s -k1 2>/dev/null ;} || { echo 1 | read -r -t 0.1 -n 1 2>/dev/null ;}' 2>/dev/null

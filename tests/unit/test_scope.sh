@@ -12,17 +12,6 @@
 # in tuish declares a GLOBAL, and a framework helper's scratch variable silently overwrites
 # whatever the caller happened to name the same way.
 #
-# It bit twice, and both were live:
-#
-#   draw.sh builds a box's top border into `local _top`. A host that keeps its layout row in
-#   `_top` (examples/cooperative.sh) got its row replaced by the string "╭────────╮" and
-#   handed it to tuish_text as a coordinate. The repo carried this for a while as "a
-#   pre-existing ksh box-drawing bug" and test_hosting.sh skipped itself over it.
-#
-#   event.sh's _tuish_parse_event held the frame depth in `local _base`, and overwrote the
-#   `_base` loop variable of the caller driving it — turning the byte sequence
-#   "E 91 49 59 50 65" into "E 91 1 59 50 65" and taking 176 modifier tests with it.
-#
 # These tests call the real framework functions with callers whose variables carry the same
 # names, and assert they come back untouched. They pass trivially on bash/zsh/mksh/busybox
 # (where `local` works); on ksh93 they are the whole ballgame.
@@ -35,95 +24,57 @@ _tuish_src_dir="$TESTS_DIR/../src"
 
 . "${_tuish_src_dir}/compat.sh"
 . "${_tuish_src_dir}/ord.sh"
-. "${_tuish_src_dir}/tui.sh"
-. "${_tuish_src_dir}/sgr.sh"
-. "${_tuish_src_dir}/term.sh"
-. "${_tuish_src_dir}/event.sh"
-. "${_tuish_src_dir}/hid.sh"
-. "${_tuish_src_dir}/viewport.sh"
 . "${_tuish_src_dir}/str.sh"
-. "${_tuish_src_dir}/draw.sh"
-. "${_tuish_src_dir}/keybind.sh"
+. "${_tuish_src_dir}/palette.sh"
+. "${_tuish_src_dir}/box.sh"
+. "${_tuish_src_dir}/prompt.sh"
+. "${_tuish_src_dir}/form.sh"
+. "${_tuish_src_dir}/progress.sh"
 
 printf 'Unit tests: framework locals stay local\n'
 
-_tuish_write () { :; }
 _tuish_out () { :; }
 
-TUISH_LINES=24
-TUISH_COLUMNS=80
-
-# The fixup normally runs from tuish_init, which needs a device. Invoke it directly: this
-# is exactly what an app gets, minus the terminal.
+# The fixup normally runs from init; invoke it directly: this is exactly what an app gets.
 tuish_fnfix
 
-tuish_ctx_create
-TUISH_CTX_ROOT=$TUISH_CTX
-tuish_ctx_activate "$TUISH_CTX_ROOT"
-tuish_viewport fullscreen
+# ─── str.sh: the repetition primitive (_rp_s / _rp_n) ─────────────────────────
+_rp_s='mine' _rp_n=7
+tuish_str_repeat 'x' 3
+assert_eq "$_rp_s" 'mine' "str_repeat leaves the caller's _rp_s alone"
+assert_eq "$_rp_n" '7'    "... and _rp_n"
+assert_eq "$TUISH_SREPEATED" 'xxx' "... and still repeats"
 
-# ─── The box-border leak (draw.sh `local _top` / `local _bot`) ───────────────────
-# A host's layout row, named exactly what draw.sh names its border string.
+# ─── form.sh: section and prose locals (_fs_* / _fw_*) ────────────────────────
+_fs_name='mine' _fw_text='mine-too'
+tuish_section 'Network' >/dev/null
+assert_eq "$_fs_name" 'mine' "section leaves the caller's _fs_name alone"
+tuish_explain 'alpha beta gamma' >/dev/null
+assert_eq "$_fw_text" 'mine-too' "explain leaves the caller's _fw_text alone"
 
-_top=3
-_bot=20
-tuish_draw_box "$_top" 2 20 5 style=rounded
-assert_eq "$_top" "3"  "draw_box does not overwrite the caller's _top"
-assert_eq "$_bot" "20" "draw_box does not overwrite the caller's _bot"
+# ─── progress.sh: line and block locals (_tp_* / _tb_*) ───────────────────────
+_tp_n='mine' _tb_edge='mine-too'
+tuish_progress_line 40 50 'label' '  50%'
+assert_eq "$_tp_n" 'mine' "progress_line leaves the caller's _tp_n alone"
+tuish_progress_block_begin marks 'x' '' 20 >/dev/null
+assert_eq "$_tb_edge" 'mine-too' "block_begin leaves the caller's _tb_edge alone"
+tuish_progress_block_finish >/dev/null
 
-# And the real sequence that broke: draw a box, then immediately use the same row for text.
-# This is examples/cooperative.sh, line for line.
-_top=3
-tuish_draw_box "$_top" 2 30 6 style=rounded
-tuish_text "$_top" 4 " clock "
-assert_eq "$_top" "3" "the row survives draw_box -> text, the way a host uses it"
+# ─── The general contract ─────────────────────────────────────────────────────
+# Common short names an app is likely to use for a loop or a count. None of them is
+# reserved, and none of them may be touched.
 
-# ─── The event-parser leak (event.sh `local _base`) ──────────────────────────────
-# A caller driving the parser in a loop, with a loop variable named `_base`.
-
-tuish_on_event ':'
-tuish_on_redraw ':'
-
-_base=49
-_tuish_parse_event "E 91 ${_base} 59 50 65"
-assert_eq "$_base" "49" "_tuish_parse_event does not overwrite the caller's _base"
-assert_eq "$TUISH_EVENT" "shift-up" "... and it still resolves the sequence"
-
-# Drive it twice, as the modifier suite does: the second iteration is where it broke.
-_base=49
-for _m in 50 51 53
-do
-	TUISH_EVENT=''
-	_tuish_parse_event "E 91 ${_base} 59 ${_m} 65"
-	test -n "$TUISH_EVENT" || TUISH_EVENT='<MISS>'
-done
-assert_eq "$TUISH_EVENT" "ctrl-up" "the THIRD iteration still resolves — _base was not eaten"
-
-# ─── The general contract ────────────────────────────────────────────────────────
-# Common short names an app or a host is likely to use for a loop or a rectangle. None of
-# them is reserved, and none of them may be touched.
-
-_i=11 _c=12 _r=13 _w=14 _h=15 _n=16 _row=17 _cur=18 _fn=19 _id=20
-
-tuish_begin
-tuish_draw_fill 1 1 10 3
-tuish_draw_box 5 5 10 4
-tuish_text 2 2 "hello"
-tuish_clear_region 1 1 5 2
-tuish_end
-
-assert_eq "$_i"   "11" "a framework frame leaves the caller's _i alone"
+_i=11 _c=12 _n=16 _row=17
+tuish_box 'ns' >/dev/null
+tuish_box_row 10 'x' >/dev/null
+tuish_box_bottom 10
+tuish_progress_line 30 25 'x' '  25%'
+assert_eq "$_i"   "11" "a framework call leaves the caller's _i alone"
 assert_eq "$_c"   "12" "... _c"
-assert_eq "$_r"   "13" "... _r"
-assert_eq "$_w"   "14" "... _w"
-assert_eq "$_h"   "15" "... _h"
 assert_eq "$_n"   "16" "... _n"
 assert_eq "$_row" "17" "... _row"
-assert_eq "$_cur" "18" "... _cur"
-assert_eq "$_fn"  "19" "... _fn"
-assert_eq "$_id"  "20" "... _id"
 
-# ─── The name-passing idiom must still work ──────────────────────────────────────
+# ─── The name-passing idiom must still work ───────────────────────────────────
 # str.sh reads a variable NAME the caller hands it (docs/str.md — asking a question must not
 # cost a fork). ksh-style functions are STATICALLY scoped, so a converted callee could not
 # see the name it was given; that is why str.sh is on tuish_fnfix's skip list. Prove the
@@ -140,19 +91,5 @@ _probe_str || assert_eq "0" "1" "str_width still reads a caller's LOCAL by name"
 _wide='中文'
 tuish_str_width _wide
 assert_eq "$TUISH_SWIDTH" "4" "... and still measures wide characters correctly"
-
-# ─── The host table (host.sh's _th_* helpers) ────────────────────────────────────
-
-. "${_tuish_src_dir}/host.sh"
-tuish_fnfix_done=0 2>/dev/null || :
-_tuish_fnfix_done=0
-tuish_fnfix
-
-_i=1 _id='mine' _c='mine-too'
-tuish_host_begin
-tuish_host_commit
-assert_eq "$_i"  "1"        "tuish_host_commit leaves the caller's _i alone"
-assert_eq "$_id" "mine"     "... and _id"
-assert_eq "$_c"  "mine-too" "... and _c"
 
 test_summary

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: ISC
 
-# Load guard: skip re-definition if already sourced (see tui.sh).
+# Load guard: skip re-definition if already sourced (see compat.sh).
 if test -n "${_tuish_progress_loaded:-}"; then return 0; fi
 _tuish_progress_loaded=1
 
@@ -146,7 +146,7 @@ _tuish_progress_cfg ()
 # ─── Output ──────────────────────────────────────────────────────
 # _tuish_out is a printf format (or `echo -ne` on mksh), so caller text must
 # have its backslashes doubled and, for printf, its percents doubled.  This is
-# tuish_print's POSIX sibling, without term.sh's buffering sink.
+# tuish_print's POSIX sibling, without a buffering sink.
 _tuish_progress_write ()
 {
 	local _tpw_rest=$1 _tpw_out='' _tpw_c

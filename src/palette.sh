@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: ISC
 
-# Load guard: skip re-definition if already sourced (see tui.sh).
+# Load guard: skip re-definition if already sourced (see compat.sh).
 if test -n "${_tuish_palette_loaded:-}"; then return 0; fi
 _tuish_palette_loaded=1
 
@@ -27,8 +27,8 @@ _tuish_palette_loaded=1
 #   palette_reset            -> print the reset sequence (ESC[0m), or nothing when off
 #   palette_wrap ROLE TEXT   -> print TEXT wrapped in ROLE + reset; TEXT verbatim when off
 #
-# Literal ESC byte carries no backslash or '%'; apps can pass palette_code output directly to
-# tuish_print/tuish_sgr.
+# The literal ESC byte carries no backslash or '%', so palette_code output can be passed
+# directly to any output primitive.
 
 # ─── on/off state ──────────────────────────────────────────────────
 _palette_on=1

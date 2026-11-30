@@ -18,6 +18,7 @@ export PALETTE_ANSI
 _tuish_src_dir="$TESTS_DIR/../src"
 . "$_tuish_src_dir/compat.sh"
 tuish_need prompt
+tuish_fnfix
 
 _tmp="${TMPDIR:-/tmp}/shmenu-test-prompt.$$"
 trap 'rm -f "$_tmp"' 0

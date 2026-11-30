@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: ISC
 
-# Load guard: skip re-definition if already sourced (see tui.sh).
+# Load guard: skip re-definition if already sourced (see compat.sh).
 if test -n "${_tuish_box_loaded:-}"; then return 0; fi
 _tuish_box_loaded=1
 
@@ -12,9 +12,8 @@ tuish_need ord str
 # src/box.sh — line-based box drawing (printable strings, no cursor positioning).
 # Source after compat.sh.  Do not execute directly.
 #
-# This is the line-based alternative to cursor-positioned draw.sh boxes. It *only* builds strings,
-# so output stays capturable; an installer can print results, diff, or wrap in color. There are
-# four styles × two backends:
+# It builds ONLY strings, so output stays capturable; an installer can print results, diff,
+# or wrap in color. There are four styles × two backends:
 #
 #   styles:  light (default), heavy, double, rounded
 #   backend: unicode (box-drawing glyphs) or ascii (+-|) — `--ascii` byte contract
@@ -54,8 +53,8 @@ tuish_box_style ()
 
 # ─── Glyph table ─────────────────────────────────────────────────
 # Per (backend,style): h v tl tr bl br tee_r tee_l (8 glyphs), read from the
-# shared catalog in ord.sh. Those rows carry 11 glyphs; the last three are the
-# junctions draw.sh uses. Rounded shares light's tees.
+# shared catalog in ord.sh. Those rows carry 11 glyphs; box takes the first
+# eight. Rounded shares light's tees.
 #
 # Select the row by name, then split it WITHOUT eval: parameter expansion
 # word-splits but does not re-parse; eval would read the ASCII rounded row's

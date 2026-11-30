@@ -17,8 +17,8 @@ Precomputed ord/chr tables for byte values 1-255. Source after `compat.sh`.
 
 Builds lookup tables at source time so that character-to-code and
 code-to-character conversions don't require subshell forks at runtime.
-Used internally by hid.sh (event parsing), keybind.sh (event name
-sanitization), and str.sh (UTF-8 byte decoding).
+Used internally by str.sh (UTF-8 byte decoding) and box.sh (the shared
+glyph catalog).
 
 ## Internal API
 
