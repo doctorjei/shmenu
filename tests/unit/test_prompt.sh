@@ -259,4 +259,46 @@ EOF
 assert_eq "$(cat "$_tmp")" 'Name: ' 'text: indent can be removed'
 TUISH_PROMPT_INDENT='  '
 
+# ── element roles (palette on) ───────────────────────────────────
+palette_on
+tuish_prompt 'Pick' 'abc' ': ' 1 0 >"$_tmp" 2>&1 <<'EOF'
+b
+EOF
+_got=$(cat "$_tmp")
+assert_contains "$_got" "${esc}[0;2m[" 'roles: bracket is muted'
+assert_contains "$_got" "${esc}[0;35mB" 'roles: default is accent'
+assert_contains "$_got" "${esc}[0;2mc" 'roles: option is muted'
+assert_contains "$_got" "${esc}[0;39m/" 'roles: separator is body text'
+
+tuish_ask_text 'Name' 'world' >"$_tmp" 2>&1 <<'EOF'
+
+EOF
+_got=$(cat "$_tmp")
+assert_contains "$_got" "${esc}[0;2m[" 'roles: text default bracket'
+assert_contains "$_got" "${esc}[0;35mworld" 'roles: text default value'
+
+# A prose cluster colors each option's brackets by default/other.
+palette_set prompt_default_bracket 'fg=2'
+palette_set prompt_option_bracket 'fg=4'
+tuish_prompt 'Start' 'y:es n:o c:ase-by-case' '? ' 1 0 >"$_tmp" 2>&1 <<'EOF'
+n
+EOF
+_got=$(cat "$_tmp")
+assert_contains "$_got" "${esc}[0;34m[" 'roles: prose other bracket'
+assert_contains "$_got" "${esc}[0;32m[" 'roles: prose default bracket'
+assert_contains "$_got" "${esc}[0;2my" 'roles: prose other key'
+assert_contains "$_got" "${esc}[0;35mN" 'roles: prose default key'
+
+# A generic override moves an element default; a direct override wins.
+palette_set muted 'fg=6 italic'
+tuish_prompt 'Pick' 'abc' ': ' 1 0 >"$_tmp" 2>&1 <<'EOF'
+b
+EOF
+assert_contains "$(cat "$_tmp")" "${esc}[0;3;36m[" 'roles: bracket follows @muted'
+palette_set prompt_bracket 'bold fg=15'
+tuish_prompt 'Pick' 'abc' ': ' 1 0 >"$_tmp" 2>&1 <<'EOF'
+b
+EOF
+assert_contains "$(cat "$_tmp")" "${esc}[0;1;97m[" 'roles: direct element override wins'
+
 test_summary

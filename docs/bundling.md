@@ -172,8 +172,8 @@ Measured on droste's `droste-setup.sh` (514,771 B): the default level-4
 artifact is **77,679 B**; the embedded artifact is **145,419 B** (the one-flag
 embedded form was 167,381 B). The packed installer's full `--dry-run`
 transcript, HOME state, `--help`, and piped `bash -s -- --help` are all
-identical to the original's. A bundled line-demo (74,296 B) packs to 21,965 B
-embedded or 11,415 B in the default delivery and is byte-identical on
+identical to the original's. A bundled line-demo (82,050 B) packs to 24,621 B
+embedded or 12,607 B in the default delivery and is byte-identical on
 bash/zsh/ksh/mksh/dash/busybox at levels 1, 2 and 4.
 
 The build checks are the contract: the stripped and renamed payloads parse

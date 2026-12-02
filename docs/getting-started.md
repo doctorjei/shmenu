@@ -49,8 +49,9 @@ Every module either **builds a string** or **writes one**:
 
 - `box.sh` and `str.sh` build; their results sit in `TUISH_BOX`,
   `TUISH_BOX_LINE`, `TUISH_SPADDED`, and so on.
-- `palette.sh` paints: `palette_wrap ROLE TEXT` prints TEXT with the role's SGR
-  and a reset, or prints it verbatim when color is off.
+- `palette.sh` paints: `palette_wrap SPEC TEXT` prints TEXT in the role's style
+  (optionally plus modifiers) and a reset, or prints it verbatim when color is
+  off.
 - `prompt.sh`, `form.sh` and `progress.sh` write directly.
 
 There is no screen state to initialize or tear down. Nothing in the line layer
@@ -135,7 +136,7 @@ palette_wrap success '  success   the service started'
 palette_wrap warning '  warning   the disk is slow'
 palette_wrap error   '  error     something broke'
 
-palette_set error '1;97;41'   # re-theme one role
+palette_set error 'bold fg=9' # re-theme one role (raw SGR strings also work)
 palette_off                   # plain text from here on
 ```
 

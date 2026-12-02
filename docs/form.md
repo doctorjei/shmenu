@@ -52,7 +52,8 @@ tuish_hdr 'Title'                  # plain bold header, no indent
 - `tuish_sub TEXT [intro]` prints a blank line and an indented underlined line.
 - `tuish_subhdr TEXT` prints a blank line and an indented bold underlined line.
 - `tuish_explain TEXT` prints a blank line and the text wrapped to the form
-  width, indented two spaces, in the `note` (italic) role. Embedded newlines
+  width, indented two spaces, in the `form_explainer` role (default `@note`,
+  italic). Embedded newlines
   are hard breaks; a blank input line prints a blank line.
 - `tuish_hdr TEXT` prints a plain bold line with no indent and no leading blank.
 
@@ -78,19 +79,21 @@ tuish_status_bad  'stty missing'
 tuish_status_hint 'install coreutils'
 ```
 
-Status rows are two spaces, a marker, one space, then the text in the
-success / warning / error role. Unicode markers are `✅`, `🔶`, `🚨`; ASCII uses
-`[ok]` and `[!!]`. `tuish_status_hint` lines up under the text (five spaces in
-Unicode, seven in ASCII).
+Status rows are two spaces, a marker, one space, then the text in
+`form_status_ok` / `form_status_note` / `form_status_bad`
+(by default `@success` / `@warning` / `@error`). Unicode markers are `✅`,
+`🔶`, `🚨`; ASCII uses `[ok]` and `[!!]`. `tuish_status_hint` lines up under the
+text (five spaces in Unicode, seven in ASCII) in `form_status_hint`.
 
 ```sh
 tuish_name_list accent alpha beta        # [alpha, beta], no trailing newline
 tuish_subnote 'a follow-on note'         # "  `-> a follow-on note", blank line after
 ```
 
-`tuish_name_list ROLE NAME...` prints inline: brackets and separators in the
-body role, the names in `ROLE`. It prints no newline. `tuish_subnote` prints an
-indented note with a red arrow and a blank line after it.
+`tuish_name_list ROLE NAME...` prints inline: brackets and separators in
+`form_list_bracket`, the names in `ROLE`. It prints no newline. `tuish_subnote`
+prints an indented note in `form_subnote_text`, with the arrow in
+`form_subnote_arrow`, and a blank line after it.
 
 ## Question model
 
@@ -202,20 +205,24 @@ EOF. A looped prompt repaints invalid input rather than returning.
 
 Painting goes through palette roles only:
 
-| piece | role |
-|---|---|
-| section frame | `muted` |
-| section name / intro | `label` / `strong` |
-| subtitle / intro subtitle | `subtitle` / `muted` |
-| subheader | `heading` |
-| explainer | `note` |
-| header | `strong` |
-| banner frame / title / bold title | `muted` / `title` / `heading` |
-| status ok / note / bad | `success` / `warning` / `error` |
-| menu default / other / brackets / tail | `accent` / `text` / `muted` / `muted` |
+| piece | element role | default |
+|---|---|---|
+| section frame | `form_frame` | `@muted` |
+| section name / intro | `form_section_name` / `form_section_name_intro` | `@label` / `@strong` |
+| subtitle / intro subtitle | `form_subtitle` / `form_subtitle_intro` | `@subtitle` / `@muted` |
+| subheader | `form_subheader` | `@heading` |
+| explainer | `form_explainer` | `@note` |
+| header | `form_header` | `@strong` |
+| banner frame / title / bold title | `form_banner_frame` / `form_banner_title` / `form_banner_title_bold` | `@muted` / `@title` / `@heading` |
+| status ok / note / bad | `form_status_ok` / `form_status_note` / `form_status_bad` | `@success` / `@warning` / `@error` |
+| status hint | `form_status_hint` | `@text` |
+| name-list brackets/separators | `form_list_bracket` | `@text` |
+| subnote arrow / text | `form_subnote_arrow` / `form_subnote_text` | `@error` / `@text` |
+| menu default / other / brackets / tail | `form_menu_default` / `form_menu_option` / `form_menu_bracket` / `form_menu_tail` | `@accent` / `@text` / `@muted` / `@muted` |
 
-Use `palette_set ROLE SGR` to re-theme. Droste's exact shades are a separate
-palette pass.
+Use `palette_set ROLE SPEC` to re-theme (see [palette.md](palette.md)). The
+defaults are references, so re-theming a generic role (`@muted`, `@success`, …)
+moves the elements that use it; a direct override of an element role wins.
 
 ## Example
 
