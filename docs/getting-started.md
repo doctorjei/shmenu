@@ -6,229 +6,276 @@ SPDX-License-Identifier: ISC
 
 # Getting Started
 
-shmenu is a line-based UI toolkit for POSIX-ish shells. It builds menus,
-prompts, forms, boxes and progress bars as **printable output** — no cursor
-positioning, no alternate screen, no raw mode, no stty. A run can be captured,
-diffed and replayed, which is what an installer needs.
+tui.sh is a terminal UI toolkit for POSIX-ish shells. Source it from your
+script, bind events to actions, and it gives you parsed keyboard, mouse,
+and signal events plus drawing primitives for building interactive TUIs.
 
-## Quick Start
+Runs on **bash**, **zsh**, **ksh93**, **mksh**, and **busybox sh**.
+
+## Minimal Example
 
 ```sh
 #!/bin/sh
-_dir="$(cd "$(dirname "$0")" && pwd)"
-_tuish_src_dir="${_dir}/../src"
+_tuish_src_dir=./src
 . "$_tuish_src_dir/compat.sh"
-tuish_need form
-tuish_fnfix
+tuish_need term hid keybind
 
-tuish_section 'Network' intro
-tuish_sub 'How should the box reach the network?'
+_on_idle ()
+{
+    tuish_move 1 1
+    tuish_print "Press Ctrl+W to quit"
+}
 
-tuish_question_begin 'Choose a mode' 'bph' ': ' 1
-tuish_question_item b 'Bridge' 'share the host network'
-tuish_question_item p 'Ports' 'publish selected ports'
-tuish_question_item h 'Host-only' 'no external access'
-tuish_question_ask
+tuish_bind 'ctrl-w' 'tuish_quit'
+tuish_bind 'idle'   '_on_idle'
 
-printf '\nchosen: %s\n' "$TUISH_QUESTION_LABEL"
+tuish_start
 ```
 
-`tuish_need form` pulls `box`, `prompt`, `palette`, `str` and `ord` in the
-order each declares. `tuish_fnfix` is the ksh93 scoping fix and is a no-op
-everywhere else (see [compatibility.md](compatibility.md#ksh93)).
+`tuish_start` is a convenience that calls `tuish_init`, `tuish_run`, and
+`tuish_fini` in sequence. The first `idle` event fires before any input
+arrives, making it the natural place for initial rendering.
 
-Run it interactively, or feed an answer on stdin:
+Events are dispatched through `tuish_bind` bindings automatically -- no
+event handler boilerplate is needed.
+
+## A Richer Example
 
 ```sh
-printf 'p\n' | sh example.sh
+#!/bin/sh
+_tuish_src_dir=./src
+. "$_tuish_src_dir/compat.sh"
+tuish_need term event hid viewport keybind
+
+_count=0
+
+_render ()
+{
+    tuish_hide_cursor
+
+    # Reverse-fill row 1 across the drawable width, then print the title over it.
+    # tuish_clear_to_edge is bounded by the viewport (or the region, when hosted);
+    # tuish_clear_to_eol would erase to the end of the physical line. See term.md.
+    tuish_reverse
+    tuish_clear_to_edge 1
+    tuish_vmove 1 1
+    tuish_print " Click counter "
+    tuish_sgr_reset
+
+    tuish_clear_to_edge 3
+    tuish_vmove 3 3
+    tuish_fg 2
+    tuish_print "Clicks: $_count"
+    tuish_sgr_reset
+    tuish_show_cursor
+}
+
+_on_click ()
+{
+    _count=$((_count + 1))
+    _render
+}
+
+tuish_bind 'ctrl-w'      'tuish_quit'
+tuish_bind 'lclik'       '_on_click'
+tuish_bind 'resize'      '_render'
+tuish_bind 'idle'        '_render'
+
+tuish_init
+tuish_mouse_on
+tuish_viewport fixed 8
+tuish_run || :
+tuish_fini
 ```
 
-## The Model
+This creates an 8-row fixed viewport that shows a click counter with
+colored text and a reverse-video title bar. `tuish_mouse_on` is needed
+to receive mouse events like `lclik`.
 
-Every module either **builds a string** or **writes one**:
+## Architecture
 
-- `box.sh` and `str.sh` build; their results sit in `TUISH_BOX`,
-  `TUISH_BOX_LINE`, `TUISH_SPADDED`, and so on.
-- `palette.sh` paints: `palette_wrap SPEC TEXT` prints TEXT in the role's style
-  (optionally plus modifiers) and a reset, or prints it verbatim when color is
-  off.
-- `prompt.sh`, `form.sh` and `progress.sh` write directly.
+```
+your-app.sh
+    |
+    v
+tuish_init          set up terminal (raw mode, keyboard protocol)
+    |
+    v
+tuish_run           main loop: read input -> parse -> dispatch bindings
+    |                                                       |
+    |               <---------------------------------------+
+    |               draw with tuish_move, tuish_print, tuish_fg, etc.
+    |
+    v
+tuish_fini          restore terminal
+```
 
-There is no screen state to initialize or tear down. Nothing in the line layer
-reads or changes terminal modes, so an app is just a script that prints and
-reads a line.
+1. **Source** `src/compat.sh`, then `tuish_need` the modules you use; each pulls its own dependencies
+2. **Bind** events to actions with `tuish_bind`
+3. **Call** `tuish_init` (or `tuish_start` for the simple case)
+4. **Optionally** set a viewport mode with `tuish_viewport`
+5. **Draw** inside bound actions using the drawing API
+6. **Quit** by calling `tuish_quit` from a bound action
 
-**Determinism:** set `PALETTE_ANSI=0` (or call `palette_off`) and
-`tuish_box_backend ascii` to produce a byte-stream with no escapes at all.
-Every output path in the line layer is capturable.
+Output buffering is automatic -- all writes inside an event handler are
+coalesced and flushed after it returns.
 
-## Loading Modules
+For advanced use cases that need logic wrapping every event (e.g., saving
+state before dispatch and checking side effects after), register your own
+handler with `tuish_on_event _my_handler`. See
+[event.md](event.md#callbacks) for details.
 
-Source `compat.sh` first. Everything else is loaded through `tuish_need`:
+> **If your app might ever be embedded in another** (see
+> [hosting.md](hosting.md)), always *register* handlers by name --
+> `tuish_on_redraw _render`, `tuish_on_event _handler` -- rather than
+> redefining `tuish_on_redraw ()` / `tuish_on_event ()` as functions.
+> Redefinition is process-global, so two apps written that way would fight
+> over the same function; registration stores the handler per context.
+
+## Module System
+
+For the full-screen toolkit, `compat.sh`, `ord.sh`, and `tui.sh` are the
+required modules. `compat.sh` provides shell normalization (`set -euf`,
+locale, output primitives), `ord.sh` provides ASCII lookup tables, and
+`tui.sh` provides terminal setup/teardown, traps, and IO stubs. The line
+layer (`box`, `palette`, `prompt`, `form`, `progress`) needs only `compat.sh` —
+the modules pull the rest with `tuish_need` and never touch `tui`/`term`.
+Everything else is optional -- source only what your app needs.
+
+| Module        | Provides                                            | Depends on            |
+|---------------|-----------------------------------------------------|-----------------------|
+| `compat.sh`   | shell options, portable output, ksh93 `local` alias, terminal-mode primitives | -- |
+| `ord.sh`      | ASCII ord/chr lookup tables                         | `compat.sh`           |
+| `tui.sh`      | terminal setup, teardown, traps, IO stubs, state, contexts | `compat.sh`    |
+| `term.sh`     | cursor, text placement, clearing, scroll regions    | `tui.sh`, `str.sh`, `sgr.sh`, `ord.sh` |
+| `sgr.sh`      | SGR color and text-attribute primitives              | `compat.sh`, `ord.sh` |
+| `event.sh`    | event loop, dispatch, redraw scheduling             | `tui.sh`, `ord.sh`    |
+| `hid.sh`      | keyboard/mouse name resolution                      | `event.sh`            |
+| `viewport.sh` | viewport modes (fullscreen, fixed, grow)            | `term.sh`, `event.sh` |
+| `canvas.sh`   | clipped sub-region with local coordinates           | `term.sh`             |
+| `str.sh`      | string/Unicode width utilities                      | `ord.sh`              |
+| `buf.sh`      | line buffer                                         | --                    |
+| `keybind.sh`  | key binding dispatch                                | `ord.sh`              |
+| `clip.sh`     | system clipboard (OSC 52), base64                   | `tui.sh`, `ord.sh`    |
+| `draw.sh`     | box drawing                                         | `term.sh`, `str.sh`, `ord.sh` |
+| `box.sh`      | line-based boxes (printable strings)                | `ord.sh`, `str.sh`    |
+| `palette.sh`  | semantic color roles, re-themable                   | --                    |
+| `prompt.sh`   | line prompts: choice, yes/no, text, path            | `palette.sh`          |
+| `form.sh`     | line forms: sections, questions, status rows        | `box.sh`, `prompt.sh`, `palette.sh` |
+| `progress.sh` | line progress: repaint line, append block           | `str.sh`              |
+
+Modules that own per-app state (`draw.sh`, `hid.sh`, `viewport.sh`, `event.sh`,
+`keybind.sh`) register it with `tui.sh` so it can be saved and restored per
+context -- one more reason `tui.sh` must be sourced before them. See
+[hosting.md](hosting.md).
+
+Always source `compat.sh` first. Everything else can be loaded through
+`tuish_need`, which pulls a module's dependencies before the module body runs.
+
+### Locating the modules
+
+Set `_tuish_src_dir` to the directory that holds the modules, then source
+`compat.sh` through it and name the modules you use:
+
+```sh
+_dir="$(cd "$(dirname "$0")" && pwd)"
+_tuish_src_dir="${_dir}/../src"
+. "${_tuish_src_dir}/compat.sh"
+tuish_need term hid keybind
+```
+
+- Set it before the first `tuish_need` call. `tuish_need` resolves each module's
+  `_tuish_<name>_loaded` guard first, so an already-loaded module is never
+  re-sourced, and a missing one is pulled from `$_tuish_src_dir/<name>.sh`,
+  then from the colon-separated `_tuish_mod_path` directories (first match
+  wins; a later copy is reported as shadowed).
+- With `_tuish_src_dir` **unset**, `tuish_need` is in manual mode: it skips
+  unloaded modules and the caller's source order is the contract, exactly as
+  before automatic dependencies.
+- A **hosted** app skips its standalone preamble entirely — the host has already
+  sourced the toolkit — so it neither sets nor needs `_tuish_src_dir`.
+- If `$0` is not a file path (`sh -c`, interactive, or a script found through
+  `PATH`), the caller must set `_tuish_src_dir` explicitly.
+
+A minimal interactive app needs `compat.sh`, then `tuish_need term hid keybind`
+(`term` pulls `tui`, `str`, `sgr`, and `ord`; `hid` pulls `event`). For a
+full-featured app:
 
 ```sh
 _tuish_src_dir=./src
 . "$_tuish_src_dir/compat.sh"
-tuish_need form
-tuish_fnfix
+tuish_need term event hid viewport keybind host draw canvas clip buf
 ```
 
-- With `_tuish_src_dir` set, a missing module is sourced from
-  `$_tuish_src_dir/MODULE.sh`, and its own `tuish_need` line pulls its
-  dependencies.
-- With `_tuish_src_dir` unset, `tuish_need` is **manual mode**: it skips
-  unloaded modules and the caller owns the source order.
-- An already-loaded module (its `_tuish_<name>_loaded` guard) is left alone,
-  so repeated pulls are cheap.
-- Call `tuish_fnfix` once after the last `tuish_need`. On ksh93 it makes the
-  framework's `local` actually scope; elsewhere it returns immediately.
+`raw.sh` is the one module nothing pulls incidentally. Source it explicitly when
+you need single-keystroke input; a module that is itself raw-input functionality
+may name it in its own `tuish_need`.
 
-### Module table
+## Gotchas
 
-| Module        | Provides                                            | Depends on            |
-|---------------|-----------------------------------------------------|-----------------------|
-| `compat.sh`   | shell options, output, loader, probes               | --                    |
-| `ord.sh`      | ASCII lookup tables, box glyph catalog              | `compat.sh`           |
-| `str.sh`      | string ops, Unicode width, pad, repeat              | `ord.sh`              |
-| `palette.sh`  | semantic SGR roles, on/off, re-theming (standalone) | --                    |
-| `box.sh`      | boxes as printable strings                          | `ord.sh`, `str.sh`    |
-| `prompt.sh`   | choice, yes/no, text, path prompts                  | `palette.sh`          |
-| `form.sh`     | sections, status rows, question builder             | `box.sh`, `prompt.sh`, `palette.sh` |
-| `progress.sh` | repaint line, append block                          | `str.sh`              |
+**Locale override:** compat.sh sets `LC_ALL=C` globally for byte-oriented
+string operations. Any external commands called from your event handlers
+will see the C locale. To restore the user's locale for a specific command:
+`LC_ALL="${_tuish_orig_lc_all:-}" my_command`. See [compat.md](compat.md#locale-handling).
 
-## Strings and Width
+## Redraw Scheduling
 
-`str.sh` measures display columns, not bytes: ASCII is 1, CJK and fullwidth
-characters are 2, combining marks are 0.
+When the user holds down a key, many keypresses queue up. Drawing on every
+keypress causes visible lag after the key is released. Use
+`tuish_request_redraw` to coalesce redraws -- state updates happen for every
+event, but rendering fires only once when the input queue is drained:
 
 ```sh
-text='日本語 hello'
-tuish_str_width text        # TUISH_SWIDTH = 10
-tuish_str_pad text 14       # TUISH_SPADDED, exactly 14 columns
-tuish_str_repeat '-' 40     # TUISH_SREPEATED
+. ./src/compat.sh
+. ./src/ord.sh
+. ./src/tui.sh
+. ./src/sgr.sh
+. ./src/term.sh
+. ./src/str.sh
+. ./src/event.sh
+. ./src/hid.sh
+. ./src/keybind.sh
+
+_page=0
+
+_next_page ()
+{
+    _page=$((_page + 1))
+    tuish_request_redraw      # schedule, don't draw
+}
+
+_render ()
+{
+    tuish_clear_to_edge 1        # erase row 1 across our width, then draw
+    tuish_vmove 1 1
+    tuish_print "Page: $_page"
+}
+
+tuish_on_redraw _render
+tuish_bind 'char n' '_next_page'
 ```
 
-`tuish_str_width` and the other readers take a **variable name**, so they can
-return an answer without a subshell. See [str.md](str.md).
+`tuish_request_redraw` accepts an optional level: `-1` (full, the default),
+or a positive number for partial redraws. The framework passes the level to
+`tuish_on_redraw`, letting your callback skip expensive work when only a
+cheap update is needed. See [Redraw Scheduling](event.md#redraw-scheduling)
+for details.
 
-## Boxes
+## Next Steps
 
-```sh
-tuish_box 'shmenu' 'a line-based UI toolkit'
-printf '%s\n' "$TUISH_BOX"
-
-tuish_box_style heavy
-tuish_box_backend ascii
-tuish_box 'ascii mode'
-printf '%s\n' "$TUISH_BOX"
-```
-
-Four styles (`light`, `heavy`, `double`, `rounded`) × two backends
-(`unicode`, `ascii`). A box is always printable glyphs plus spaces. See
-[box.md](box.md).
-
-## Palette
-
-Roles are general and re-themable:
-
-```sh
-palette_wrap success '  success   the service started'
-palette_wrap warning '  warning   the disk is slow'
-palette_wrap error   '  error     something broke'
-
-palette_set error 'bold fg=9' # re-theme one role (raw SGR strings also work)
-palette_off                   # plain text from here on
-```
-
-Color is off when `PALETTE_ANSI` is `0`/`false`/`off` at source time, or after
-`palette_off`; `palette_on` turns it back on. With color off every function
-prints plain text and no escape sequences. See [palette.md](palette.md).
-
-## Prompts
-
-```sh
-tuish_prompt      'Which option' 'abc' ': ' 1   # one call; result in TUISH_PROMPT_*
-tuish_ask_choice  'Which option' 'abc'
-tuish_ask_yn      'Proceed'
-tuish_ask_text    'Your name' 'anonymous'
-tuish_ask_path    'Directory'
-```
-
-A prompt reads one line from stdin. On bash, with stdin a terminal and the
-palette on, the **readline backend** is selected automatically: arrows edit,
-TAB fills a choice's default, and TAB completes paths. Every other shell — and
-every captured run — uses the line backend.
-
-For captured runs, `TUISH_PROMPT_ECHO=1` echoes each answer into the output, so
-a transcript shows what was typed; the prompt registers are listed in
-[prompt.md](prompt.md).
-
-## Forms
-
-`form.sh` is the layer above prompt/box/palette:
-
-```sh
-tuish_section 'Network' intro
-tuish_sub 'How should the box reach the network?'
-tuish_explain 'Longer prose is wrapped to the form width.'
-tuish_status_ok 'podman found'
-tuish_banner 'Summary'
-
-tuish_question_begin 'Choose a mode' 'bph' ': ' 1
-tuish_question_preamble 'Bridge shares the host network.'
-tuish_question_item b 'Bridge' 'share the host network'
-tuish_question_ask
-```
-
-Sections and banners follow the current box backend. The question is
-register-then-run: `begin` resets, `preamble`/`item` accumulate, `ask` renders
-and reads. `TUISH_FORM_WIDTH` controls the drawn width (default 78, clamped to
-the terminal when `COLUMNS` is set). See [form.md](form.md).
-
-## Progress
-
-```sh
-TUISH_PROGRESS_REPAINT=0          # one line per frame, for pipes and captures
-tuish_progress_draw 60 40 'download' '  40%'
-
-tuish_progress_block_begin marks 'podman pull' '(6.0 GiB)'
-tuish_progress_block_mark 100
-tuish_progress_block_finish
-printf ' [OK]\n'
-```
-
-The repaint line is a string builder plus a `\r`/erase draw helper; the append
-block emits incremental marks (or dots for an unknown total) and reports the
-column it stopped on. See [progress.md](progress.md).
-
-## ANSI and ASCII
-
-- `PALETTE_ANSI=0` or `palette_off` — no SGR anywhere.
-- `tuish_box_backend ascii` — `+ - |` boxes instead of Unicode.
-- Both are deterministic; a captured run with both off is pure printable
-  ASCII.
-
-## Examples
-
-```sh
-sh examples/line-demo.sh      # boxes, palette roles, the ASCII backend
-sh examples/form-demo.sh      # section, question, prompt (feed an answer)
-sh examples/progress-demo.sh  # repaint line and append block
-```
-
-## Packaging
-
-`scripts/bundle.sh` inlines an app and its module closure into one file; the
-app marks its loading region with `#@bundle` / `#@bundle-end`. `scripts/pack.sh`
-then shrinks the artifact with levels `-1..4` and two deliveries. See
-[bundling.md](bundling.md).
-
-## Testing
-
-```sh
-sh tests/run_tests.sh --unit            # bash, zsh, ksh, mksh, busybox
-sh tests/run_tests.sh --unit dash       # dash is the floor
-sh tests/run_tests.sh --integration     # needs tmux (readline prompt test)
-```
-
-Every module has a unit suite; packaging has its own. A new module gets one.
+- [Hosting and Contexts](hosting.md) -- run one app inside another; cooperative multi-app loops
+- [Core (tui.sh)](tui.md) -- lifecycle, buffering, terminal variables
+- [Terminal Output (term.sh)](term.md) -- cursor, colors, text attributes
+- [Event Loop (event.sh)](event.md) -- redraw scheduling
+- [HID (hid.sh)](hid.md) -- every event tui.sh can produce
+- [Viewport Modes (viewport.sh)](viewport.md) -- fullscreen, fixed, grow
+- [Box Drawing (draw.sh)](draw.md) -- styles, junctions, clipping
+- [Palette (palette.sh)](palette.md) -- semantic roles, re-theming
+- [Prompts (prompt.sh)](prompt.md) -- choice, yes/no, text, path, backends
+- [Forms (form.sh)](form.md) -- sections, questions, status rows
+- [Progress (progress.sh)](progress.md) -- repaint line, append block
+- [Bundling](bundling.md) -- inlining modules into one app file
+- [String Utilities (str.sh)](str.md) -- Unicode width, substrings
+- [Line Buffer (buf.sh)](buf.md) -- indexed line storage
+- [Key Bindings (keybind.sh)](keybind.md) -- declarative event dispatch
+- [Shell Compatibility](compatibility.md) -- supported shells and limits

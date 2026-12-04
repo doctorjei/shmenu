@@ -161,4 +161,89 @@ assert_eq "$st" 0 "body tuish_need: accepted"
 n=$(grep -c '^_tuish_palette_loaded=1' "$TMP/out" || :)
 assert_eq "$n" 1 "body tuish_need: module is in the closure"
 
+# ─── --mod-dir: the app's own modules, toolkit as the second root ────────────
+SRC_ABS=$(cd "$TESTS_DIR/../src" && pwd)
+APPMODS="$TMP/appmods"
+mkdir -p "$APPMODS"
+cat > "$APPMODS/appmod.sh" <<'EOF'
+if test -n "${_tuish_appmod_loaded:-}"; then return 0; fi
+_tuish_appmod_loaded=1
+tuish_need palette
+tuish_appmod () { printf 'appmod:%s' "${_tuish_palette_loaded:-0}"; }
+EOF
+
+cat > "$TMP/modapp.sh" <<EOF
+#!/bin/sh
+#@bundle
+_toolkit='$SRC_ABS'
+_tuish_src_dir=\$_toolkit
+. "\$_tuish_src_dir/compat.sh"
+_tuish_src_dir='$APPMODS'
+_tuish_mod_path=\$_toolkit
+tuish_need appmod
+#@bundle-end
+tuish_appmod
+EOF
+
+_status --mod-dir "$APPMODS" "$TMP/modapp.sh"
+assert_eq "$st" 0 "mod-dir: app bundles"
+assert_eq "$(cat "$TMP/err")" "" "mod-dir: silent without a shadow"
+cp "$TMP/out" "$TMP/modapp-bundled.sh"
+n=$(grep -c '^_tuish_appmod_loaded=1' "$TMP/modapp-bundled.sh" || :)
+assert_eq "$n" 1 "mod-dir: app module included once"
+n=$(grep -c '^_tuish_palette_loaded=1' "$TMP/modapp-bundled.sh" || :)
+assert_eq "$n" 1 "mod-dir: toolkit dep included once"
+
+$SH_CMD "$TMP/modapp.sh" > "$TMP/modapp-orig.out" 2>&1 || :
+$SH_CMD "$TMP/modapp-bundled.sh" > "$TMP/modapp-bundled.out" 2>&1 || :
+assert_eq "$(_same "$TMP/modapp-orig.out" "$TMP/modapp-bundled.out")" "yes" \
+	"mod-dir: bundled output matches unbundled"
+
+# A name in both roots: the app copy wins and the toolkit copy warns.
+cp "$SRC_ABS/palette.sh" "$APPMODS/palette.sh"
+printf '\n_tuish_palette_shadow_marker=app\n' >> "$APPMODS/palette.sh"
+_status --mod-dir "$APPMODS" "$TMP/modapp.sh"
+assert_eq "$st" 0 "mod-dir: shadowed name still bundles"
+assert_contains "$(cat "$TMP/err")" 'shadowed' "mod-dir: shadow warns"
+assert_contains "$(cat "$TMP/err")" "$APPMODS/palette.sh" \
+	"mod-dir: warning names the winner"
+assert_contains "$(cat "$TMP/err")" "$SRC_ABS/palette.sh" \
+	"mod-dir: warning names the loser"
+n=$(grep -c '^_tuish_palette_shadow_marker=app' "$TMP/out" || :)
+assert_eq "$n" 1 "mod-dir: the first copy is the one emitted"
+
+# A name found nowhere names both searched roots.
+printf '#!/bin/sh\n#@bundle\ntuish_need nope\n#@bundle-end\n:\n' > "$TMP/nope.sh"
+_status --mod-dir "$APPMODS" "$TMP/nope.sh"
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" "yes" "mod-dir: missing module refused"
+assert_contains "$(cat "$TMP/err")" "$APPMODS" \
+	"mod-dir: missing names the app root"
+assert_contains "$(cat "$TMP/err")" "$SRC_ABS" \
+	"mod-dir: missing names the toolkit root"
+
+_status --mod-dir "$TMP/no-such-dir" "$EXAMPLES/line-demo.sh"
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" "yes" "mod-dir: a missing directory is refused"
+assert_contains "$(cat "$TMP/err")" 'no module directory' \
+	"mod-dir: the missing directory is named"
+
+_status "$EXAMPLES/line-demo.sh" --mod-dir
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" "yes" "mod-dir: a missing argument is refused"
+
+# The host's module paths survive the inlined prologue.
+printf '#!/bin/sh\n#@bundle\ntuish_need palette\n#@bundle-end\n:\n' > "$TMP/restore.sh"
+_status "$TMP/restore.sh"
+assert_eq "$st" 0 "restore: app bundles"
+cp "$TMP/out" "$TMP/restore-bundled.sh"
+_res=$( (
+	_tuish_src_dir=HOSTSRC
+	_tuish_mod_path=HOSTMOD
+	. "$TMP/restore-bundled.sh"
+	printf '%s|%s' "${_tuish_src_dir-unset}" "${_tuish_mod_path-unset}"
+) ) || _res='subshell-failed'
+assert_eq "$_res" 'HOSTSRC|HOSTMOD' \
+	"restore: host module paths survive the prologue"
+
 test_summary

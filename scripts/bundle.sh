@@ -41,17 +41,20 @@
 #
 # SILENT ON SUCCESS and BUFFERED: the artifact is composed and `sh -n` checked
 # before its first byte reaches stdout, so a failed build cannot feed a
-# truncated script to a pipe.
+# truncated script to a pipe. The one exception is a shadowed module name: the
+# build succeeds and warns on stderr, naming both files.
 #
-# Usage: bundle.sh APP [--src DIR]
+# Usage: bundle.sh APP [--src DIR] [--mod-dir DIR]
 #
-#   --src DIR   module directory (default: <repo>/src)
-#   -h, --help  this text
+#   --src DIR      toolkit module directory (default: <repo>/src)
+#   --mod-dir DIR  the app's own module directory; looked up first, so an app
+#                  module shadows a toolkit module of the same name (warned)
+#   -h, --help     this text
 #
 # The artifact is POSIX sh. Modules are emitted in dependency order (compat
 # first), each wrapped in its own load guard so a host that already loaded them
-# keeps its state. `_tuish_src_dir` is cleared while the modules are inlined and
-# restored afterwards.
+# keeps its state. `_tuish_src_dir` and `_tuish_mod_path` are cleared while the
+# modules are inlined and restored afterwards.
 
 set -efu
 
@@ -60,34 +63,42 @@ die () { printf '%s: %s\n' "$SELF" "$*" >&2; exit 1; }
 
 _usage () {
 	cat <<'EOF'
-usage: bundle.sh APP [--src DIR]
+usage: bundle.sh APP [--src DIR] [--mod-dir DIR]
 
 Emit APP with the shmenu modules it needs inlined, as one POSIX sh file on
 stdout. APP marks its loading region with `#@bundle` / `#@bundle-end`; the
 region is replaced by the modules, the text above and below is kept verbatim.
 
-  --src DIR   module directory (default: <repo>/src)
-  -h, --help  this text
+  --src DIR      toolkit module directory (default: <repo>/src)
+  --mod-dir DIR  the app's own module directory, looked up before --src
+  -h, --help     this text
 
-Silent on success; diagnostics go to stderr. The artifact is buffered and
-`sh -n` checked before a byte reaches stdout.
+Silent on success, except a module name found in both directories: the first
+wins and the shadowed copy is reported on stderr. Diagnostics go to stderr.
+The artifact is buffered and `sh -n` checked before a byte reaches stdout.
 EOF
 }
 
 APP=''
 SRC_DIR=''
+MOD_DIR=''
 while test $# -gt 0
 do
 	case $1 in
 		--src)    test $# -ge 2 || die '--src needs a directory'; SRC_DIR=$2; shift 2 ;;
 		--src=*)  SRC_DIR=${1#*=}; shift ;;
+		--mod-dir) test $# -ge 2 || die '--mod-dir needs a directory'
+		           test -z "$MOD_DIR" || die 'only one --mod-dir may be given'
+		           MOD_DIR=$2; shift 2 ;;
+		--mod-dir=*) test -z "$MOD_DIR" || die 'only one --mod-dir may be given'
+		           MOD_DIR=${1#*=}; shift ;;
 		-h|--help) _usage; exit 0 ;;
 		-*)       die "unknown option: $1" ;;
 		*)        test -z "$APP" || die 'only one app may be bundled at a time'
 		          APP=$1; shift ;;
 	esac
 done
-test -n "$APP" || die 'usage: bundle.sh APP [--src DIR]'
+test -n "$APP" || die 'usage: bundle.sh APP [--src DIR] [--mod-dir DIR]'
 test -r "$APP" || die "cannot read app: $APP"
 if test -z "$SRC_DIR"
 then
@@ -96,6 +107,11 @@ then
 fi
 test -d "$SRC_DIR" || die "no module directory at: $SRC_DIR"
 SRC_DIR=$(cd "$SRC_DIR" && pwd)
+if test -n "$MOD_DIR"
+then
+	test -d "$MOD_DIR" || die "no module directory at: $MOD_DIR"
+	MOD_DIR=$(cd "$MOD_DIR" && pwd)
+fi
 
 # ── The marker pair ──────────────────────────────────────────────────────────
 # Exactly one of each, in order. Two would make "which region" ambiguous; none
@@ -211,9 +227,49 @@ done < "$TMP/body"
 # those transitively gives the closure. Post-order emission puts every
 # dependency before its dependents. compat is seeded first because it defines
 # tuish_need itself and every module's prologue assumes it.
+#
+# A name is looked up in --mod-dir first, then --src. The first match wins; a
+# later copy is reported once as shadowed and ignored. A name in neither
+# directory is a hard error.
 _done=''
 _active=''
 _order=''
+_warned=''
+_mod_file=''
+
+_resolve_mod () {
+	_mod_file=''
+	_shadow=''
+	if test -n "$MOD_DIR" && test -f "$MOD_DIR/$1.sh"
+	then
+		_mod_file="$MOD_DIR/$1.sh"
+	fi
+	if test -f "$SRC_DIR/$1.sh"
+	then
+		if test -z "$_mod_file"
+		then
+			_mod_file="$SRC_DIR/$1.sh"
+		else
+			_shadow="$SRC_DIR/$1.sh"
+		fi
+	fi
+	if test -z "$_mod_file"
+	then
+		if test -n "$MOD_DIR"
+		then die "module not found: $1 (searched: $MOD_DIR:$SRC_DIR)"
+		else die "module not found: $1 (searched: $SRC_DIR)"
+		fi
+	fi
+	if test -n "$_shadow"
+	then
+		case " $_warned " in
+			*" $1 "*) : ;;
+			*) _warned="$_warned $1"
+			   printf '%s: warning: module %s shadowed: using %s, ignoring %s\n' \
+				"$SELF" "$1" "$_mod_file" "$_shadow" >&2 ;;
+		esac
+	fi
+}
 
 _module_deps () {
 	while IFS= read -r _dl
@@ -227,16 +283,17 @@ _module_deps () {
 			printf '%s\n' "$_dd"
 		done
 	done <<EOF
-$(grep '^tuish_need[[:space:]]' "$SRC_DIR/$1.sh" || :)
+$(grep '^tuish_need[[:space:]]' "$1" || :)
 EOF
 }
 
 _visit () {
 	case " $_done " in *" $1 "*) return 0 ;; esac
 	case " $_active " in *" $1 "*) die "dependency cycle through module: $1" ;; esac
-	test -r "$SRC_DIR/$1.sh" || die "module not found: $SRC_DIR/$1.sh"
+	_resolve_mod "$1"
+	_mfile=$_mod_file
 	_active="$_active $1"
-	for _dep in $(_module_deps "$1")
+	for _dep in $(_module_deps "$_mfile")
 	do
 		_valid_mod "$_dep"
 		_visit "$_dep"
@@ -279,29 +336,33 @@ _prov="# bundled by scripts/bundle.sh from $_stamp; modules:$_order"
 	fi
 
 	printf '\n# ── Bundled shmenu modules (generated; do not edit) ─────────────\n'
-	# Modules must see manual mode: no src dir to pull from, whatever the host
-	# environment carries. The host's value is restored below.
+	# Modules must see manual mode: no module path to pull from, whatever the
+	# host environment carries. The host's values are restored below.
 	printf '%s\n' '_tuish_bundle_src_dir=${_tuish_src_dir-}'
+	printf '%s\n' '_tuish_bundle_mod_path=${_tuish_mod_path-}'
 	printf '%s\n' "_tuish_src_dir=''"
+	printf '%s\n' "_tuish_mod_path=''"
 
 	for _m in $(printf '%s\n' "$_order")
 	do
+		_resolve_mod "$_m"
 		_guard="if test -n \"\${_tuish_${_m}_loaded:-}\"; then return 0; fi"
-		_nguard=$(grep -c -x -F "$_guard" "$SRC_DIR/$_m.sh" || :)
+		_nguard=$(grep -c -x -F "$_guard" "$_mod_file" || :)
 		test "$_nguard" -eq 1 || \
-			die "$SRC_DIR/$_m.sh: expected exactly one load guard '$_guard' (found $_nguard)"
+			die "$_mod_file: expected exactly one load guard '$_guard' (found $_nguard)"
 		printf '\n# ── %s.sh ' "$_m"
 		i=0
 		while test $i -lt 40
 		do printf '%s' '-'; i=$((i + 1)); done
 		printf '\n'
 		printf '%s\n' "if test -z \"\${_tuish_${_m}_loaded:-}\"; then"
-		grep -v -x -F "$_guard" "$SRC_DIR/$_m.sh"
+		grep -v -x -F "$_guard" "$_mod_file"
 		printf '%s\n' 'fi'
 	done
 
 	printf '%s\n' '' '_tuish_src_dir=$_tuish_bundle_src_dir'
-	printf '%s\n' 'unset _tuish_bundle_src_dir'
+	printf '%s\n' '_tuish_mod_path=$_tuish_bundle_mod_path'
+	printf '%s\n' 'unset _tuish_bundle_src_dir _tuish_bundle_mod_path'
 
 	printf '\n'
 	cat "$TMP/body"

@@ -63,27 +63,43 @@ fi
 #
 # The check is guard-first. If the module is already loaded (manually, by an
 # earlier pull, or by the caller), tuish_need does nothing. Only a missing
-# module is sourced, from $_tuish_src_dir/MODULE.sh.
+# module is sourced, from the first match on the module path.
 #
-# _tuish_src_dir unset means MANUAL MODE: the caller owns the source order and
+# The module path is $_tuish_src_dir (the app's own module directory) followed
+# by the colon-separated directories in $_tuish_mod_path (the toolkit, when the
+# app lives in another tree). The first directory holding MODULE.sh wins; a
+# later copy of the same name is reported as shadowed and ignored.
+#
+# BOTH variables unset means MANUAL MODE: the caller owns the source order and
 # has already loaded what it needs, exactly as before auto-sourcing. tuish_need
 # then skips missing modules rather than inventing a fatal error for scripts
-# that never opted into the handshake. With the directory set, auto-pull is
-# requested and a missing file is loud.
+# that never opted into the handshake. With either variable set, auto-pull is
+# requested and a name found nowhere is loud.
 #
 #   _tuish_src_dir="${_dir}/src"
 #   . "$_tuish_src_dir/compat.sh"
 #   tuish_need str box           # pulls ord for str; box is already there
+#
+# An app in its own tree sources compat from the toolkit, then points
+# _tuish_src_dir at its own modules and _tuish_mod_path at the toolkit:
+#
+#   _tuish_src_dir="$TUISH_SRC"
+#   . "$_tuish_src_dir/compat.sh"
+#   _tuish_src_dir="$HERE/installer"
+#   _tuish_mod_path="$TUISH_SRC"
+#   tuish_need ui form           # ui from installer, form from the toolkit
 #
 # A module sets its guard before pulling its own dependencies, so a dependency
 # cycle cannot recurse. MODULE is a file stem ([A-Za-z0-9_]); compat.sh is never
 # pulled this way — it defines this helper and must be sourced first.
 tuish_need ()
 {
+	_tuish_need_ifs=$IFS
 	while test $# -gt 0
 	do
 		case "$1" in
 			''|*[!a-zA-Z0-9_]*)
+				IFS=$_tuish_need_ifs
 				printf 'tuish: invalid module name: %s\n' "$1" >&2
 				return 1 ;;
 		esac
@@ -95,19 +111,43 @@ tuish_need ()
 		fi
 		# Manual mode: no directory to pull from. The caller's order is the
 		# contract; a deps line is advisory, not an error.
-		if test -z "${_tuish_src_dir:-}"
+		if test -z "${_tuish_src_dir:-}" && test -z "${_tuish_mod_path:-}"
 		then
 			shift
 			continue
 		fi
-		if ! test -f "${_tuish_src_dir}/$1.sh"
+		_tuish_need_hit=''
+		_tuish_need_shadow=''
+		_tuish_need_roots="${_tuish_src_dir:-}:${_tuish_mod_path:-}"
+		IFS=:
+		for _tuish_need_root in $_tuish_need_roots
+		do
+			test -n "$_tuish_need_root" || continue
+			test -f "$_tuish_need_root/$1.sh" || continue
+			if test -z "$_tuish_need_hit"
+			then
+				_tuish_need_hit="$_tuish_need_root/$1.sh"
+			elif test -z "$_tuish_need_shadow"
+			then
+				_tuish_need_shadow="$_tuish_need_root/$1.sh"
+			fi
+		done
+		IFS=$_tuish_need_ifs
+		if test -z "$_tuish_need_hit"
 		then
-			printf 'tuish: module not found: %s\n' "${_tuish_src_dir}/$1.sh" >&2
+			printf 'tuish: module not found: %s (searched: %s)\n' \
+				"$1" "${_tuish_src_dir:-}:${_tuish_mod_path:-}" >&2
 			return 1
 		fi
-		. "${_tuish_src_dir}/$1.sh"
+		if test -n "$_tuish_need_shadow"
+		then
+			printf 'tuish: module %s shadowed: using %s, ignoring %s\n' \
+				"$1" "$_tuish_need_hit" "$_tuish_need_shadow" >&2
+		fi
+		. "$_tuish_need_hit"
 		shift
 	done
+	IFS=$_tuish_need_ifs
 	return 0
 }
 

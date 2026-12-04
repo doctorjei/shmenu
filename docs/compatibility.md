@@ -24,10 +24,11 @@ compat.sh sets `LC_ALL=C` and `LC_CTYPE=C` at source time for consistent byte ha
 
 ## Module Sourcing Order
 
-`compat.sh` must be sourced first (shell normalization). After that, with
-`_tuish_src_dir` set, `tuish_need` pulls dependencies in the order each module
-declares them. Without `_tuish_src_dir` (manual mode), source in an order that
-satisfies these requirements:
+`compat.sh` must be sourced first (shell normalization and the loader). After
+that, with the module path set (`_tuish_src_dir`, plus `_tuish_mod_path` for a
+second root), `tuish_need` pulls dependencies in the order each module declares
+them. With both unset (manual mode), source in an order that satisfies these
+requirements:
 
 - `hid.sh` requires `event.sh`
 - `term.sh` requires `str.sh` (for `_tuish_repeat`) and `sgr.sh` (for SGR/color primitives)
@@ -64,11 +65,13 @@ _tuish_src_dir="${_dir}/../src"
 . "${_tuish_src_dir}/compat.sh"
 ```
 
-With that set, `tuish_need MODULE...` resolves dependencies: it checks the target's
-load guard first and sources only what is missing from `_tuish_src_dir`. With the
-variable unset, `tuish_need` is in manual mode — it skips unloaded modules, so the
-caller's source order remains the contract, exactly as before. Hosted apps skip
-sourcing altogether.
+With the module path set (`_tuish_src_dir` first, then the colon-separated
+`_tuish_mod_path`), `tuish_need MODULE...` resolves dependencies: it checks the
+target's load guard first and sources only what is missing, the first match
+winning; a later copy of the same name is reported as shadowed and ignored.
+With both variables unset, `tuish_need` is in manual mode — it skips unloaded
+modules, so the caller's source order remains the contract, exactly as before.
+Hosted apps skip sourcing altogether.
 
 ## Timeout Resolution
 
