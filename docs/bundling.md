@@ -15,8 +15,10 @@ sh scripts/bundle.sh examples/line-demo.sh > line-demo.sh
 sh line-demo.sh
 ```
 
-Success is silent. Diagnostics go to stderr, and nothing reaches stdout unless
-the whole artifact was composed and passed `sh -n`, so a pipe never receives a
+Success is silent, except for a module name found in both module directories:
+the first copy wins and the shadowed copy is reported on stderr (see
+`--mod-dir`). Diagnostics go to stderr, and nothing reaches stdout unless the
+whole artifact was composed and passed `sh -n`, so a pipe never receives a
 truncated script.
 
 ## Marking the loading region
@@ -64,8 +66,9 @@ The same is true of the `tuish_fnfix` call an app makes after its last
   the body — cannot be resolved at build time and is refused.
 - Each module is wrapped in its own load guard, so sourcing a bundle into a
   host that already loaded those modules keeps the host's state.
-- `_tuish_src_dir` is saved, emptied while the modules are inlined, and
-  restored afterwards; the artifact never sources from disk itself.
+- `_tuish_src_dir` and `_tuish_mod_path` are saved, emptied while the modules
+  are inlined, and restored afterwards; the artifact never sources from disk
+  itself.
 
 The header above the markers is kept verbatim, shebang first, with a one-line
 provenance stamp on line 2. The body below the end marker is untouched.
@@ -74,8 +77,41 @@ provenance stamp on line 2. The body below the end marker is untouched.
 
 | Option | Meaning |
 |---|---|
-| `--src DIR` | Module directory to inline from (default: `<repo>/src`). |
+| `--src DIR` | Toolkit module directory (default: `<repo>/src`). |
+| `--mod-dir DIR` | The app's own module directory, looked up before `--src`. |
 | `-h`, `--help` | Usage. |
+
+### An app with its own modules
+
+An app that lives outside the toolkit tree can keep its own modules beside its
+sources. `--mod-dir` names that directory; a `tuish_need` name is looked up
+there first, then in `--src`, and the two sets close together. The first match
+wins. A name present in both is a shadowed name: the build still succeeds, and
+the ignored copy is reported on stderr.
+
+```sh
+sh scripts/bundle.sh --mod-dir installer droste-setup.sh > droste-setup.bundle
+```
+
+At development time the same lookup is `tuish_need`'s runtime module path:
+`_tuish_src_dir` is the app's own directory and `_tuish_mod_path` holds the
+toolkit directory (see `docs/compat.md`). The app's loading region therefore
+sets both before its first `tuish_need`, after sourcing `compat.sh` from the
+toolkit:
+
+```sh
+#@bundle
+_toolkit="${TUISH_SRC:-../shmenu/src}"
+_tuish_src_dir="$_toolkit"
+. "$_tuish_src_dir/compat.sh"
+_tuish_src_dir="${_dir}/installer"
+_tuish_mod_path="$_toolkit"
+tuish_need ui form
+#@bundle-end
+```
+
+The bundle discards those assignments like any other loading state; the modules
+they name are what matters.
 
 ## Limits
 
@@ -84,8 +120,9 @@ provenance stamp on line 2. The body below the end marker is untouched.
   gzip/base64 (or an RPM that `rpm2cpio` can read), while `--embedded` keeps
   the strict minimal core's dependency set (no gzip, base64 or awk).
 - App-local sources: a `.` line in the loading region that is not a module
-  source is refused; the body is copied verbatim, so an app-local source there
-  is not inlined.
+  source is refused; app modules join the closure through `--mod-dir` and
+  `tuish_need`, not through a bare `cat`-style concatenation. The body is
+  copied verbatim, so an app-local source there is not inlined.
 
 ## Packing (`scripts/pack.sh`)
 
@@ -172,9 +209,12 @@ Measured on droste's `droste-setup.sh` (514,771 B): the default level-4
 artifact is **77,679 B**; the embedded artifact is **145,419 B** (the one-flag
 embedded form was 167,381 B). The packed installer's full `--dry-run`
 transcript, HOME state, `--help`, and piped `bash -s -- --help` are all
-identical to the original's. A bundled line-demo (82,050 B) packs to 24,621 B
-embedded or 12,607 B in the default delivery and is byte-identical on
-bash/zsh/ksh/mksh/dash/busybox at levels 1, 2 and 4.
+identical to the original's. The line-layer line-demo (83,626 B bundled after
+the module-path change) packs to 24,990 B embedded or 12,878 B in the default
+delivery at levels 2 and 4; level 1 embedded is 25,116 B. Its output is
+byte-identical to the unbundled demo on bash and busybox sh at levels 1, 2 and
+4, both deliveries (re-measured 2026-12-04; zsh, ksh, mksh and dash were not
+installed in the box for that pass).
 
 The build checks are the contract: the stripped and renamed payloads parse
 under the interpreter the shebang names; every custom candidate is decoded

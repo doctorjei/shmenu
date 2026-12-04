@@ -75,8 +75,9 @@ tuish_fnfix
 
 - With `_tuish_src_dir` set, a missing module is sourced from
   `$_tuish_src_dir/MODULE.sh`, and its own `tuish_need` line pulls its
-  dependencies.
-- With `_tuish_src_dir` unset, `tuish_need` is **manual mode**: it skips
+  dependencies. `_tuish_mod_path` adds colon-separated fallback directories;
+  the first match wins and a later copy is reported as shadowed.
+- With both variables unset, `tuish_need` is **manual mode**: it skips
   unloaded modules and the caller owns the source order.
 - An already-loaded module (its `_tuish_<name>_loaded` guard) is left alone,
   so repeated pulls are cheap.

@@ -48,13 +48,27 @@ tuish_need form
 
 - **Guard-first:** an already-loaded module (`_tuish_<name>_loaded`) is left
   alone, so repeated pulls are cheap and manual sourcing stays valid.
-- **`_tuish_src_dir` set:** a missing module is sourced from
-  `$_tuish_src_dir/MODULE.sh`; a missing file is a loud error.
-- **`_tuish_src_dir` unset:** manual mode. Unloaded modules are skipped and the
-  caller's source order is the contract. This keeps old scripts working
-  unchanged.
+- **Module path:** a missing module is looked up in `_tuish_src_dir` first,
+  then in the colon-separated directories of `_tuish_mod_path`. The first
+  match wins; a later copy of the same name is reported as shadowed and
+  ignored.
+- **Either variable set:** auto-pull is requested; a name found in neither
+  location is a loud error naming the searched roots.
+- **Both unset:** manual mode. Unloaded modules are skipped and the caller's
+  source order is the contract. This keeps old scripts working unchanged.
 - `MODULE` is a file stem (`[A-Za-z0-9_]`), not a path. `compat.sh` is never
   pulled this way — it defines `tuish_need` and must be sourced first.
+
+An app that keeps its own modules outside the toolkit tree points
+`_tuish_src_dir` at them and `_tuish_mod_path` at the toolkit:
+
+```sh
+_tuish_src_dir="$TUISH_SRC"
+. "$_tuish_src_dir/compat.sh"
+_tuish_src_dir="$HERE/installer"
+_tuish_mod_path="$TUISH_SRC"
+tuish_need ui form
+```
 
 ## Locale Handling
 
@@ -81,7 +95,7 @@ my_callback () {
 
 | Symbol            | Description                                                  |
 |-------------------|--------------------------------------------------------------|
-| `tuish_need()`    | Load modules on demand; guard-first, manual mode without `_tuish_src_dir` |
+| `tuish_need()`    | Load modules on demand; guard-first, first match on `_tuish_src_dir` then `_tuish_mod_path`; manual mode when both are unset |
 | `tuish_fnfix()`   | Re-declare framework functions as ksh-style so `local` scopes  |
 | `_tuish_printf`   | `1` if `printf` is usable for output, `0` for mksh            |
 | `_tuish_out()`    | Output primitive (printf or echo -ne depending on shell)      |

@@ -38,9 +38,10 @@ locale to decide what to draw.
 ## Module Sourcing Order
 
 `compat.sh` must be sourced first (shell normalization and the loader). After
-that, with `_tuish_src_dir` set, `tuish_need` pulls dependencies in the order
-each module declares them. Without `_tuish_src_dir` (manual mode), source in an
-order that satisfies these requirements:
+that, with the module path set (`_tuish_src_dir`, plus `_tuish_mod_path` for a
+second root), `tuish_need` pulls dependencies in the order each module declares
+them. With both unset (manual mode), source in an order that satisfies these
+requirements:
 
 - `str.sh` requires `ord.sh`
 - `box.sh` requires `ord.sh` and `str.sh`
@@ -65,9 +66,11 @@ _tuish_src_dir="${_dir}/../src"
 ```
 
 With that set, `tuish_need MODULE...` resolves dependencies: it checks the
-target's load guard first and sources only what is missing from
-`_tuish_src_dir`. With the variable unset, `tuish_need` is in manual mode — it
-skips unloaded modules, so the caller's source order remains the contract.
+target's load guard first and sources only what is missing, looking in
+`_tuish_src_dir` and then in the colon-separated `_tuish_mod_path` directories.
+The first match wins; a later copy of the same name is reported as shadowed and
+ignored. With both variables unset, `tuish_need` is in manual mode — it skips
+unloaded modules, so the caller's source order remains the contract.
 
 ## Shell-Specific Notes
 
