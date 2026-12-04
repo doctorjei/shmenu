@@ -9,6 +9,19 @@ _tuish_prompt_loaded=1
 # Dependencies (auto-sourced): palette (semantic roles).
 tuish_need palette
 
+# Element roles: one slot per painted piece, so a client can re-theme a bracket
+# without touching separators, options, or the body. Defaults reference the
+# generic roles; an override of the generic role moves these too, and a direct
+# override of an element role wins.
+palette_define prompt_text             '@text'
+palette_define prompt_separator        '@text'
+palette_define prompt_bracket          '@muted'
+palette_define prompt_default_bracket  '@prompt_bracket'
+palette_define prompt_option_bracket   '@prompt_bracket'
+palette_define prompt_default          '@accent'
+palette_define prompt_option           '@muted'
+palette_define prompt_input            '@value'
+
 # src/prompt.sh — prompt layer: choice, yes/no, and free-text input.
 # Source after compat.sh.  Do not execute directly.
 #
@@ -65,10 +78,19 @@ tuish_need palette
 # The default option is capitalized and highlighted. If palette is off, this degrades to plain
 # text. Input is a single line read (Enter-terminated). When LOOPED=0, invoke in a guard (not bare).
 
-# The palette roles this prompt paints with are as follows:
-#   text   — prompt body and suffix
-#   muted  — brackets, separators ("/", & non-default options
-#   accent — default option (capitalized and colored)
+# The palette element roles this prompt paints with are as follows:
+#   prompt_text            — prompt body and suffix
+#   prompt_separator       — separators ("/", ", ", ", or ")
+#   prompt_bracket         — the [ ] of a key-run cluster / a default value
+#   prompt_default_bracket — the [ ] of the default option in a prose cluster
+#   prompt_option_bracket  — the [ ] of a non-default option in a prose cluster
+#   prompt_default         — default option (capitalized) and a default value
+#   prompt_option          — non-default options
+#   prompt_input           — what the user types (line echo / readline tail)
+#
+# They default to @text, @text, @muted, @prompt_bracket, @prompt_bracket,
+# @accent, @muted, @value; re-theme them with palette_set, or re-theme the
+# generic roles they reference.
 
 # Settable options
 TUISH_PROMPT_QUIT='q quit' # Quit tokens (space-separated, case-insensitive). Empty = none
@@ -108,7 +130,7 @@ _tuish_prompt_echo_answer ()
 	esac
 	if test -n "$TUISH_PROMPT_ANSWER"
 	then
-		palette_code value
+		palette_code prompt_input
 		printf '%s' "$TUISH_PROMPT_ANSWER"
 		palette_reset
 		printf '\n'
@@ -181,7 +203,7 @@ _tuish_prompt_backend ()
 _tuish_prompt_render ()
 {
 	printf '%s' "$TUISH_PROMPT_INDENT"
-	palette_code text
+	palette_code prompt_text
 	printf '%s ' "$_tuish_prompt_text"
 	if test "$_tuish_prompt_prose" -eq 1
 	then
@@ -197,34 +219,40 @@ _tuish_prompt_render ()
 			_tuish_prompt_lab=${_tuish_prompt_tok#*:}
 			if test $_tuish_prompt_i -gt 0
 			then
-				palette_code muted
+				palette_code prompt_separator
 				if test $_tuish_prompt_i -eq $((_tuish_prompt_nk - 1))
 				then printf ', or '
 				else printf ', '
 				fi
 			fi
-			palette_code muted
+			if test $_tuish_prompt_i -eq $_tuish_prompt_defidx
+			then palette_code prompt_default_bracket
+			else palette_code prompt_option_bracket
+			fi
 			printf '['
 			if test $_tuish_prompt_i -eq $_tuish_prompt_defidx
 			then
 				_tuish_prompt_u=$(printf '%s' "$_tuish_prompt_key" | tr 'a-z' 'A-Z')
-				palette_code accent
+				palette_code prompt_default
 				printf '%s' "$_tuish_prompt_u"
 			else
-				palette_code muted
+				palette_code prompt_option
 				printf '%s' "$_tuish_prompt_key"
 			fi
-			palette_code muted
+			if test $_tuish_prompt_i -eq $_tuish_prompt_defidx
+			then palette_code prompt_default_bracket
+			else palette_code prompt_option_bracket
+			fi
 			printf ']'
 			if test $_tuish_prompt_i -eq $_tuish_prompt_defidx
-			then palette_code accent
-			else palette_code muted
+			then palette_code prompt_default
+			else palette_code prompt_option
 			fi
 			printf '%s' "$_tuish_prompt_lab"
 			_tuish_prompt_i=$((_tuish_prompt_i + 1))
 		done
 	else
-		palette_code muted
+		palette_code prompt_bracket
 		printf '['
 		_tuish_prompt_rest=$_tuish_prompt_choices
 		_tuish_prompt_i=0
@@ -234,24 +262,24 @@ _tuish_prompt_render ()
 			_tuish_prompt_rest=${_tuish_prompt_rest#?}
 			if test $_tuish_prompt_i -gt 0
 			then
-				palette_code muted
+				palette_code prompt_separator
 				printf '/'
 			fi
 			if test $_tuish_prompt_i -eq $_tuish_prompt_defidx
 			then
 				_tuish_prompt_u=$(printf '%s' "$_tuish_prompt_c" | tr 'a-z' 'A-Z')
-				palette_code accent
+				palette_code prompt_default
 				printf '%s' "$_tuish_prompt_u"
 			else
-				palette_code muted
+				palette_code prompt_option
 				printf '%s' "$_tuish_prompt_c"
 			fi
 			_tuish_prompt_i=$((_tuish_prompt_i + 1))
 		done
-		palette_code muted
+		palette_code prompt_bracket
 		printf ']'
 	fi
-	palette_code text
+	palette_code prompt_text
 	printf '%s' "$_tuish_prompt_suffix"
 	palette_reset
 	return 0
@@ -261,19 +289,19 @@ _tuish_prompt_render ()
 _tuish_text_render ()
 {
 	printf '%s' "$TUISH_PROMPT_INDENT"
-	palette_code text
+	palette_code prompt_text
 	printf '%s' "$_tuish_text_prompt"
 	if test -n "$_tuish_text_def"
 	then
 		printf ' '
-		palette_code muted
+		palette_code prompt_bracket
 		printf '['
-		palette_code accent
+		palette_code prompt_default
 		printf '%s' "$_tuish_text_def"
-		palette_code muted
+		palette_code prompt_bracket
 		printf ']'
 	fi
-	palette_code text
+	palette_code prompt_text
 	printf ': '
 	palette_reset
 	return 0
@@ -389,7 +417,7 @@ tuish_prompt ()
 			# readline owns the line: it needs the whole painted prompt, and
 			# the trailing value role leaves what the user types in the answer
 			# color (the terminal echoes it, so the reset follows the read).
-			_tuish_prompt_paint=$( _tuish_prompt_render; palette_code value )
+			_tuish_prompt_paint=$( _tuish_prompt_render; palette_code prompt_input )
 			_tuish_prompt_fence "$_tuish_prompt_paint"
 			_tuish_prompt_tab_set "$_tuish_prompt_defchar"
 			if IFS= read -e -r -p "$TUISH_PROMPT_FENCED" _tuish_prompt_ans
@@ -408,7 +436,7 @@ tuish_prompt ()
 			# paint "  PROMPT [X/y/z]: " (no newline), then open the answer
 			# color for the terminal's own echo.
 			_tuish_prompt_render
-			if test -t 0; then palette_code value; fi
+			if test -t 0; then palette_code prompt_input; fi
 			if IFS= read -r _tuish_prompt_ans
 			then :
 			else
@@ -579,7 +607,7 @@ tuish_ask_text ()
 	TUISH_PROMPT_BACKEND_USED=$_tuish_pb
 	if test "$_tuish_pb" = readline
 	then
-		_tuish_text_paint=$( _tuish_text_render; palette_code value )
+		_tuish_text_paint=$( _tuish_text_render; palette_code prompt_input )
 		_tuish_prompt_fence "$_tuish_text_paint"
 		_tuish_prompt_tab_set ''
 		if IFS= read -e -r -p "$TUISH_PROMPT_FENCED" _tuish_text_ans
@@ -596,7 +624,7 @@ tuish_ask_text ()
 		palette_reset
 	else
 		_tuish_text_render
-		if test -t 0; then palette_code value; fi
+		if test -t 0; then palette_code prompt_input; fi
 		if IFS= read -r _tuish_text_ans
 		then :
 		else

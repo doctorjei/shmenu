@@ -51,6 +51,8 @@ form the bundler does not understand cannot silently vanish from the artifact.
 
 Assignments the body still needs (a standalone flag, `_dir`) belong **below**
 `#@bundle-end`. The region's assignments are loading state and are dropped.
+The same is true of the `tuish_fnfix` call an app makes after its last
+`tuish_need`: it is a statement, not loading, so it sits below the end marker.
 
 ## What gets inlined
 
@@ -84,9 +86,6 @@ provenance stamp on line 2. The body below the end marker is untouched.
 - App-local sources: a `.` line in the loading region that is not a module
   source is refused; the body is copied verbatim, so an app-local source there
   is not inlined.
-- A full-screen app's `if -z "${_tuish_tui_loaded:-}"` wrapper can sit inside
-  the region, but flags set by its branches (for example `_ed_standalone`) must
-  be re-set below `#@bundle-end`, because the region is discarded.
 
 ## Packing (`scripts/pack.sh`)
 
@@ -173,8 +172,8 @@ Measured on droste's `droste-setup.sh` (514,771 B): the default level-4
 artifact is **77,679 B**; the embedded artifact is **145,419 B** (the one-flag
 embedded form was 167,381 B). The packed installer's full `--dry-run`
 transcript, HOME state, `--help`, and piped `bash -s -- --help` are all
-identical to the original's. A bundled line-demo (85,328 B) packs to 24,374 B
-embedded or 12,502 B in the default delivery and is byte-identical on
+identical to the original's. A bundled line-demo (82,050 B) packs to 24,621 B
+embedded or 12,607 B in the default delivery and is byte-identical on
 bash/zsh/ksh/mksh/dash/busybox at levels 1, 2 and 4.
 
 The build checks are the contract: the stripped and renamed payloads parse

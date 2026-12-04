@@ -42,8 +42,15 @@ Two option grammars:
   `'y:es n:o c:ase-by-case'` renders `[y]es, [N]o, or [c]ase-by-case`. Each
   option is its own bracket; separators are `, ` and `, or ` before the last.
 
-The default's letter is capitalised and both its letter and label take the
-`accent` role; other options are `muted`; brackets and separators are `muted`.
+The painter uses one element role per piece. The default's letter is
+capitalized and both its letter and label take `prompt_default`; other options
+take `prompt_option`; separators take `prompt_separator`; the body and suffix
+take `prompt_text`. In a key-run cluster all brackets take `prompt_bracket`; in
+a prose cluster each option's brackets take `prompt_default_bracket` (default)
+or `prompt_option_bracket` (others), so a client can reproduce droste's
+green-default / blue-other rows. The input the user types takes
+`prompt_input`.
+
 Labels are display only — the answer is always the key. A labeled prompt
 accepts any case-insensitive prefix of the displayed word, so `y`, `yes`, `n`,
 `no`, `c`, `case`, and `case-by-case` all work.
@@ -55,6 +62,23 @@ Rendering, with the default indent of two spaces:
   Proceed [Y/n]? 
   Start servers: [y]es, [N]o, or [c]ase-by-case? 
 ```
+
+### Element roles
+
+| role | default | paints |
+|---|---|---|
+| `prompt_text` | `@text` | body and suffix |
+| `prompt_separator` | `@text` | `/`, `, `, `, or ` |
+| `prompt_bracket` | `@muted` | the `[ ]` of a key-run cluster or a default value |
+| `prompt_default_bracket` | `@prompt_bracket` | the `[ ]` of the default option in a prose cluster |
+| `prompt_option_bracket` | `@prompt_bracket` | the `[ ]` of a non-default option in a prose cluster |
+| `prompt_default` | `@accent` | the default option and a default value |
+| `prompt_option` | `@muted` | non-default options |
+| `prompt_input` | `@value` | what the user types |
+
+Re-theme with `palette_set ROLE SPEC` (see [palette.md](palette.md)). The
+defaults are references (`@muted`), so re-theming a generic role moves the
+elements that use it; a direct override of an element role wins.
 
 ## Results
 
@@ -123,7 +147,7 @@ zero-escape floor used by `--ascii`-style captures.
 | `TUISH_PROMPT_INDENT` | Leading indent, default two spaces; empty removes it. |
 | `TUISH_PROMPT_QUIT` | Quit tokens (space-separated, case-insensitive). |
 | `TUISH_PROMPT_COMPLETE` | `path` or empty; a hint for a completion-capable backend. |
-| `TUISH_PROMPT_ECHO` | `1` echoes each line read by the LINE backend, in the `value` role, plus a newline. For capturing piped runs, where stdin has no terminal echo. Off by default. |
+| `TUISH_PROMPT_ECHO` | `1` echoes each line read by the LINE backend, in the `prompt_input` role, plus a newline. For capturing piped runs, where stdin has no terminal echo. Off by default. |
 | `TUISH_PROMPT_BACKEND` | `auto` (default), `line`, or `readline`; see Backends. |
 | `TUISH_PROMPT_BACKEND_USED` | Set by each call: `line` or `readline`. |
 

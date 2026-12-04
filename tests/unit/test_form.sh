@@ -230,4 +230,29 @@ if _err=$(tuish_question_item b 'After ask' 2>&1); then _rc=0; else _rc=$?; fi
 assert_eq "$_rc" 1 'validation: item before begin rejected'
 assert_contains "$_err" 'begin first' 'validation: begin-first message'
 
+# ─── Element roles (palette on) ──────────────────────────────────
+esc=$(printf '\033')
+palette_on
+tuish_question_begin 'Pick' 'ab' ': ' 1
+tuish_question_item a 'Alpha'
+tuish_question_item b 'Beta'
+tuish_question_ask >"$_tmp" 2>&1 <<'EOF'
+b
+EOF
+_got=$(cat "$_tmp")
+assert_contains "$_got" "${esc}[0;2m[" 'menu: bracket is muted'
+assert_contains "$_got" "${esc}[0;35mB" 'menu: default row is accent'
+assert_contains "$_got" "${esc}[0;39ma" 'menu: other row is body text'
+
+tuish_status_ok 'fine' >"$_tmp" 2>&1
+assert_contains "$(cat "$_tmp")" "${esc}[0;1;32m fine" 'status: ok is success'
+
+# A generic override moves an element default; a direct override wins.
+palette_set success 'fg=6 italic'
+tuish_status_ok 'fine' >"$_tmp" 2>&1
+assert_contains "$(cat "$_tmp")" "${esc}[0;3;36m fine" 'status: follows @success'
+palette_set form_status_ok 'bold fg=15'
+tuish_status_ok 'fine' >"$_tmp" 2>&1
+assert_contains "$(cat "$_tmp")" "${esc}[0;1;97m fine" 'status: element override wins'
+
 test_summary

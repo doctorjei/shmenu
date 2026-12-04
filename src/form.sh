@@ -10,6 +10,32 @@ _tuish_form_loaded=1
 # palette (semantic roles). box pulls ord and str; prompt pulls palette.
 tuish_need box prompt palette
 
+# Element roles: one painted piece, one slot. Defaults reference the generic
+# roles, so re-theming `muted` (etc.) moves these too; a direct `palette_set`
+# on an element role wins.
+palette_define form_frame               '@muted'
+palette_define form_section_name        '@label'
+palette_define form_section_name_intro  '@strong'
+palette_define form_subtitle            '@subtitle'
+palette_define form_subtitle_intro      '@muted'
+palette_define form_subheader           '@heading'
+palette_define form_explainer           '@note'
+palette_define form_header              '@strong'
+palette_define form_banner_frame        '@muted'
+palette_define form_banner_title        '@title'
+palette_define form_banner_title_bold   '@heading'
+palette_define form_status_ok           '@success'
+palette_define form_status_note         '@warning'
+palette_define form_status_bad          '@error'
+palette_define form_status_hint         '@text'
+palette_define form_list_bracket        '@text'
+palette_define form_subnote_arrow       '@error'
+palette_define form_subnote_text        '@text'
+palette_define form_menu_bracket        '@muted'
+palette_define form_menu_default        '@accent'
+palette_define form_menu_option         '@text'
+palette_define form_menu_tail           '@muted'
+
 # src/form.sh — line-based forms: sections, hierarchy, and the composite
 # question.
 #
@@ -149,8 +175,9 @@ tuish_section ()
 	_tuish_form_simple
 	if test "$_tuish_fs_simple" -eq 1
 	then
+		case "$_fs_intro" in intro) _fs_role=form_section_name_intro;; *) _fs_role=form_section_name;; esac
 		printf '\n'
-		palette_wrap label "**${_fs_name}**"
+		palette_wrap "$_fs_role" "**${_fs_name}**"
 		printf '\n'
 		return 0
 	fi
@@ -161,11 +188,11 @@ tuish_section ()
 	_fs_n=$(( _tuish_fw - TUISH_SWIDTH - 5 ))
 	test "$_fs_n" -lt 1 && _fs_n=1
 	_tuish_repeat "$_fs_d" "$_fs_n"; _fs_fill=$_tuish_rep
-	case "$_fs_intro" in intro) _fs_role=strong;; *) _fs_role=label;; esac
+	case "$_fs_intro" in intro) _fs_role=form_section_name_intro;; *) _fs_role=form_section_name;; esac
 	printf '\n'
-	palette_wrap muted "${_fs_d}${_fs_d}"
+	palette_wrap form_frame "${_fs_d}${_fs_d}"
 	palette_wrap "$_fs_role" " ${_fs_name}"
-	palette_wrap muted " ${_fs_fill}${_fs_d}"
+	palette_wrap form_frame " ${_fs_fill}${_fs_d}"
 	printf '\n'
 }
 
@@ -173,8 +200,8 @@ tuish_section ()
 # Underlined subtitle under a section, indented two spaces.
 tuish_sub ()
 {
-	local _fsub_role=subtitle
-	case "${2:-}" in intro) _fsub_role=muted;; esac
+	local _fsub_role=form_subtitle
+	case "${2:-}" in intro) _fsub_role=form_subtitle_intro;; esac
 	printf '\n'
 	palette_wrap "$_fsub_role" "  $1"
 	printf '\n'
@@ -185,7 +212,7 @@ tuish_sub ()
 tuish_subhdr ()
 {
 	printf '\n'
-	palette_wrap heading "  $1"
+	palette_wrap form_subheader "  $1"
 	printf '\n'
 }
 
@@ -195,7 +222,7 @@ tuish_explain ()
 {
 	test -n "$1" || return 0
 	printf '\n'
-	_tuish_form_wrap "$1" '  ' note
+	_tuish_form_wrap "$1" '  ' form_explainer
 	return 0
 }
 
@@ -203,7 +230,7 @@ tuish_explain ()
 # A plain bold header, no indent and no leading blank (droste's hdr).
 tuish_hdr ()
 {
-	palette_wrap strong "$1"
+	palette_wrap form_header "$1"
 	printf '\n'
 }
 
@@ -221,12 +248,12 @@ tuish_banner ()
 	if test "$_tuish_fs_simple" -eq 1
 	then
 		printf '\n'
-		palette_wrap title "  _${_fb_text}_"
+		palette_wrap form_banner_title "  _${_fb_text}_"
 		printf '\n'
 		return 0
 	fi
 	case "$_fb_minw" in ''|*[!0-9]*) _fb_minw=0;; esac
-	case "$_fb_bold" in bold) _fb_style=heavy; _fb_trole=heading;; *) _fb_style=double; _fb_trole=title;; esac
+	case "$_fb_bold" in bold) _fb_style=heavy; _fb_trole=form_banner_title_bold;; *) _fb_style=double; _fb_trole=form_banner_title;; esac
 	_tuish_form_glyph_row "$_fb_style"
 	_fb_h=$_tuish_fgr_h;  _fb_gv=$_tuish_fgr_v
 	_fb_tl=$_tuish_fgr_tl; _fb_tr=$_tuish_fgr_tr
@@ -240,15 +267,15 @@ tuish_banner ()
 	_fb_pad=$(( _fb_n - _fb_tw - 1 ))
 	TUISH_BANNER_W=$(( _fb_n + 2 ))
 	printf '\n'
-	palette_wrap muted "  ${_fb_tl}${_fb_fill}${_fb_tr}"
+	palette_wrap form_banner_frame "  ${_fb_tl}${_fb_fill}${_fb_tr}"
 	printf '\n'
 	printf '  '
-	palette_wrap muted "${_fb_gv} "
+	palette_wrap form_banner_frame "${_fb_gv} "
 	palette_wrap "$_fb_trole" "$_fb_text"
 	_tuish_repeat ' ' "$_fb_pad"
-	palette_wrap muted "${_tuish_rep}${_fb_gv}"
+	palette_wrap form_banner_frame "${_tuish_rep}${_fb_gv}"
 	printf '\n'
-	palette_wrap muted "  ${_fb_bl}${_fb_fill}${_fb_br}"
+	palette_wrap form_banner_frame "  ${_fb_bl}${_fb_fill}${_fb_br}"
 	printf '\n'
 }
 
@@ -266,9 +293,9 @@ _tuish_form_status ()
 		*)        _tuish_fst_mark='🚨';;
 	esac
 	case "$1" in
-		ok)   _tuish_fst_role=success;;
-		note) _tuish_fst_role=warning;;
-		*)    _tuish_fst_role=error;;
+		ok)   _tuish_fst_role=form_status_ok;;
+		note) _tuish_fst_role=form_status_note;;
+		*)    _tuish_fst_role=form_status_bad;;
 	esac
 	case "$_tuish_box_backend" in ascii) _tuish_fst_ind='       ';; *) _tuish_fst_ind='     ';; esac
 	return 0
@@ -302,7 +329,7 @@ tuish_status_hint ()
 {
 	_tuish_form_status note
 	printf '%s' "$_tuish_fst_ind"
-	palette_wrap text "$1"
+	palette_wrap form_status_hint "$1"
 	printf '\n'
 }
 
@@ -313,16 +340,16 @@ tuish_name_list ()
 {
 	local _nl_role=$1 _nl_first=1 _nl_n
 	shift
-	palette_wrap text '['
+	palette_wrap form_list_bracket '['
 	for _nl_n in "$@"
 	do
 		if test "$_nl_first" -eq 1
 		then _nl_first=0
-		else palette_wrap text ', '
+		else palette_wrap form_list_bracket ', '
 		fi
 		palette_wrap "$_nl_role" "$_nl_n"
 	done
-	palette_wrap text ']'
+	palette_wrap form_list_bracket ']'
 	return 0
 }
 
@@ -331,9 +358,9 @@ tuish_name_list ()
 tuish_subnote ()
 {
 	printf '  '
-	palette_wrap error '`->'
+	palette_wrap form_subnote_arrow '`->'
 	printf ' '
-	palette_wrap text "$1"
+	palette_wrap form_subnote_text "$1"
 	printf '\n\n'
 }
 
@@ -591,21 +618,21 @@ tuish_question_ask ()
 				_qa_dl=$_tuish_form_uc
 			fi
 			printf '  '
-			palette_wrap muted '['
+			palette_wrap form_menu_bracket '['
 			if test "$_qa_l" = "$_qa_defl"
-			then palette_wrap accent "$_qa_dl"
-			else palette_wrap text "$_qa_dl"
+			then palette_wrap form_menu_default "$_qa_dl"
+			else palette_wrap form_menu_option "$_qa_dl"
 			fi
-			palette_wrap muted ']'
+			palette_wrap form_menu_bracket ']'
 			if test "$_qa_l" = "$_qa_defl"
-			then palette_wrap accent "$_qa_lab"
-			else palette_wrap text "$_qa_lab"
+			then palette_wrap form_menu_default "$_qa_lab"
+			else palette_wrap form_menu_option "$_qa_lab"
 			fi
 			if test -n "$_qa_t"
 			then
 				_qa_pad=$(( _qa_max - _qa_tw + 2 ))
 				_tuish_repeat ' ' "$_qa_pad"
-				palette_wrap muted "${_tuish_rep}${_qa_t}"
+				palette_wrap form_menu_tail "${_tuish_rep}${_qa_t}"
 			fi
 			printf '\n'
 		done
