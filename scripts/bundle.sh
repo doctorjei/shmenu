@@ -39,10 +39,24 @@
 #     scripts/bundle.sh examples/line-demo.sh > line-demo.sh
 #     scripts/bundle.sh app.sh | sh
 #
-# SILENT ON SUCCESS and BUFFERED: the artifact is composed and `sh -n` checked
-# before its first byte reaches stdout, so a failed build cannot feed a
-# truncated script to a pipe. The one exception is a shadowed module name: the
-# build succeeds and warns on stderr, naming both files.
+# SILENT ON SUCCESS and BUFFERED: the artifact is composed and parsed under the
+# interpreter its shebang names before its first byte reaches stdout, so a
+# failed build cannot feed a truncated script to a pipe. The one exception is a
+# shadowed module name: the build succeeds and warns on stderr, naming both
+# files.
+#
+# EMBEDDED FILES. A line alone, inside text bundle copies, may ask for a file
+# to be inlined at that point:
+#
+#     cat <<'PY'
+#     #@embed py/pull_manifest.py
+#     PY
+#
+# The path is relative to the file the directive appears in. The line above it
+# must open a QUOTED heredoc (`<<'DELIM'`), the embedded file must contain no
+# line equal to DELIM, and each file may be embedded once per build. The header
+# above the markers is kept verbatim and is not scanned; the app body and every
+# inlined module are.
 #
 # Usage: bundle.sh APP [--src DIR] [--mod-dir DIR]
 #
@@ -51,10 +65,11 @@
 #                  module shadows a toolkit module of the same name (warned)
 #   -h, --help     this text
 #
-# The artifact is POSIX sh. Modules are emitted in dependency order (compat
-# first), each wrapped in its own load guard so a host that already loaded them
-# keeps its state. `_tuish_src_dir` and `_tuish_mod_path` are cleared while the
-# modules are inlined and restored afterwards.
+# The artifact keeps the app's shebang; modules are POSIX sh. Modules are
+# emitted in dependency order (compat first), each wrapped in its own load
+# guard so a host that already loaded them keeps its state. `_tuish_src_dir`
+# and `_tuish_mod_path` are cleared while the modules are inlined and restored
+# afterwards.
 
 set -efu
 
@@ -65,9 +80,11 @@ _usage () {
 	cat <<'EOF'
 usage: bundle.sh APP [--src DIR] [--mod-dir DIR]
 
-Emit APP with the shmenu modules it needs inlined, as one POSIX sh file on
-stdout. APP marks its loading region with `#@bundle` / `#@bundle-end`; the
-region is replaced by the modules, the text above and below is kept verbatim.
+Emit APP with the shmenu modules it needs inlined, as one file on stdout. APP
+marks its loading region with `#@bundle` / `#@bundle-end`; the region is
+replaced by the modules, the text above and below is kept verbatim. A line
+`#@embed REL` alone inside a quoted heredoc is replaced by that file's contents
+(path relative to the file holding the directive).
 
   --src DIR      toolkit module directory (default: <repo>/src)
   --mod-dir DIR  the app's own module directory, looked up before --src
@@ -75,7 +92,8 @@ region is replaced by the modules, the text above and below is kept verbatim.
 
 Silent on success, except a module name found in both directories: the first
 wins and the shadowed copy is reported on stderr. Diagnostics go to stderr.
-The artifact is buffered and `sh -n` checked before a byte reaches stdout.
+The artifact is buffered and parsed under its shebang's interpreter before a
+byte reaches stdout.
 EOF
 }
 
@@ -112,6 +130,7 @@ then
 	test -d "$MOD_DIR" || die "no module directory at: $MOD_DIR"
 	MOD_DIR=$(cd "$MOD_DIR" && pwd)
 fi
+APP_DIR=$(cd "$(dirname "$APP")" && pwd)
 
 # ── The marker pair ──────────────────────────────────────────────────────────
 # Exactly one of each, in order. Two would make "which region" ambiguous; none
@@ -322,6 +341,83 @@ then
 fi
 _prov="# bundled by scripts/bundle.sh from $_stamp; modules:$_order"
 
+# ── #@embed expansion ────────────────────────────────────────────────────────
+# Emit SOURCE_FILE with its `#@embed REL` lines replaced by the named file's
+# contents. REL is relative to BASE_DIR (the directory of the file the directive
+# appears in). GUARD_LINE, when given, is the module's own load guard and is
+# dropped. The directive must sit inside a quoted heredoc opened on the previous
+# source line; the embedded file must not contain the heredoc delimiter; each
+# embedded file may be used once per build.
+_embedded=''
+
+_ewe_find () {   # ROOT REL → _ewe_hit (empty when absent)
+	_ewe_hit=''
+	_ewe_hitdir=$(cd "$1/$(dirname "$2")" 2>/dev/null && pwd) || return 0
+	test -r "$_ewe_hitdir/$(basename "$2")" || return 0
+	_ewe_hit="$_ewe_hitdir/$(basename "$2")"
+}
+
+_emit_with_embeds () {   # SOURCE_FILE BASE_DIR [GUARD_LINE]
+	_ewe_guard=${3-}
+	# Fast path: most files embed nothing, so keep the plain copy.
+	if ! grep -q '^#@embed' "$1"
+	then
+		if test -n "$_ewe_guard"
+		then
+			grep -v -x -F "$_ewe_guard" "$1"
+		else
+			cat "$1"
+		fi
+		return 0
+	fi
+	_ewe_prev=''
+	while IFS= read -r _ewe_line || test -n "$_ewe_line"
+	do
+		if test -n "$_ewe_guard" && test "$_ewe_line" = "$_ewe_guard"
+		then
+			continue
+		fi
+		case $_ewe_line in
+			'#@embed'[[:space:]]*)
+				_ewe_rel=${_ewe_line#*@embed}
+				_ewe_rel=${_ewe_rel#"${_ewe_rel%%[![:space:]]*}"}
+				_ewe_rel=${_ewe_rel%"${_ewe_rel##*[![:space:]]}"}
+				test -n "$_ewe_rel" || die "$1: empty #@embed directive"
+				case $_ewe_rel in
+					/*) die "$1: #@embed path must be relative: $_ewe_rel" ;;
+					*[[:space:]]*) die "$1: #@embed path contains whitespace: $_ewe_rel" ;;
+				esac
+				_ewe_find "$2" "$_ewe_rel"; _ewe_file=$_ewe_hit
+				_ewe_searched=$2
+				if test -z "$_ewe_file" && test -n "${MOD_DIR:-}" && test "$MOD_DIR" != "$2"
+				then
+					_ewe_find "$MOD_DIR" "$_ewe_rel"; _ewe_file=$_ewe_hit
+					_ewe_searched="$_ewe_searched:$MOD_DIR"
+				fi
+				test -n "$_ewe_file" || \
+					die "$1: cannot read embedded file: $_ewe_rel (searched: $_ewe_searched)"
+				_ewe_delim=$(printf '%s\n' "$_ewe_prev" \
+					| sed -n "s/.*<<'\([A-Za-z_][A-Za-z0-9_]*\)'.*/\1/p")
+				test -n "$_ewe_delim" || \
+					die "$1: #@embed $_ewe_rel is not inside a quoted heredoc"
+				if grep -qxF "$_ewe_delim" "$_ewe_file"
+				then
+					die "$_ewe_file contains a line reading exactly '$_ewe_delim' — it would truncate the heredoc"
+				fi
+				case " $_embedded " in
+					*" $_ewe_file "*) die "$_ewe_file is embedded more than once" ;;
+				esac
+				_embedded="$_embedded $_ewe_file"
+				cat "$_ewe_file"
+				test -z "$(tail -c 1 "$_ewe_file")" || printf '\n'
+				_ewe_prev=''
+				continue ;;
+		esac
+		printf '%s\n' "$_ewe_line"
+		_ewe_prev=$_ewe_line
+	done < "$1"
+}
+
 {
 	# Header verbatim; the provenance stamp goes on line 2, after the shebang.
 	if head -n 1 "$TMP/header" | grep -q '^#!'
@@ -356,7 +452,7 @@ _prov="# bundled by scripts/bundle.sh from $_stamp; modules:$_order"
 		do printf '%s' '-'; i=$((i + 1)); done
 		printf '\n'
 		printf '%s\n' "if test -z \"\${_tuish_${_m}_loaded:-}\"; then"
-		grep -v -x -F "$_guard" "$_mod_file"
+		_emit_with_embeds "$_mod_file" "$(dirname "$_mod_file")" "$_guard"
 		printf '%s\n' 'fi'
 	done
 
@@ -365,14 +461,34 @@ _prov="# bundled by scripts/bundle.sh from $_stamp; modules:$_order"
 	printf '%s\n' 'unset _tuish_bundle_src_dir _tuish_bundle_mod_path'
 
 	printf '\n'
-	cat "$TMP/body"
+	_emit_with_embeds "$TMP/body" "$APP_DIR"
 } > "$TMP/out" || die 'could not compose the bundle'
 
 # ── The artifact's own guarantees ────────────────────────────────────────────
-sh -n "$TMP/out" || die 'the assembled script does not parse under sh -n'
+# Parse under the interpreter the artifact's shebang names. The app's shebang
+# is kept on line 1; an unrecognized or unavailable interpreter falls back to
+# sh, exactly as pack.sh does.
+IFS= read -r _first < "$TMP/out" || _first=''
+case $_first in
+	'#!'*) _intr=${_first##* } ;;
+	*)     _intr=sh ;;
+esac
+case $_intr in
+	*/sh|*/bash|*/dash|*/ksh|*/mksh|*/zsh|*/ash) _intr=${_intr##*/} ;;
+esac
+case $_intr in
+	sh|bash|dash|ksh|mksh|zsh|ash) ;;
+	*) _intr=sh ;;
+esac
+command -v "$_intr" >/dev/null 2>&1 || _intr=sh
+LC_ALL=C "$_intr" -n "$TMP/out" || die "the assembled script does not parse under $_intr"
 if grep -q '^#@bundle' "$TMP/out"
 then
 	die 'a bundle marker survived into the artifact'
+fi
+if grep -q '^#@embed' "$TMP/out"
+then
+	die 'an #@embed directive survived into the artifact'
 fi
 
 cat "$TMP/out"

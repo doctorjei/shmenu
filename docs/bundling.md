@@ -6,9 +6,9 @@ SPDX-License-Identifier: ISC
 
 # Bundling an App (scripts/bundle.sh)
 
-`scripts/bundle.sh` emits a single POSIX sh file containing an app and every
-module it needs, so the artifact runs on a machine with no `src/` tree beside
-it. Stdout is the product:
+`scripts/bundle.sh` emits a single file containing an app and every module it
+needs, so the artifact runs on a machine with no `src/` tree beside it. Modules
+are POSIX sh; the artifact keeps the app's shebang. Stdout is the product:
 
 ```sh
 sh scripts/bundle.sh examples/line-demo.sh > line-demo.sh
@@ -18,8 +18,8 @@ sh line-demo.sh
 Success is silent, except for a module name found in both module directories:
 the first copy wins and the shadowed copy is reported on stderr (see
 `--mod-dir`). Diagnostics go to stderr, and nothing reaches stdout unless the
-whole artifact was composed and passed `sh -n`, so a pipe never receives a
-truncated script.
+whole artifact was composed and parsed under the interpreter its shebang names,
+so a pipe never receives a truncated script.
 
 ## Marking the loading region
 
@@ -71,7 +71,8 @@ The same is true of the `tuish_fnfix` call an app makes after its last
   itself.
 
 The header above the markers is kept verbatim, shebang first, with a one-line
-provenance stamp on line 2. The body below the end marker is untouched.
+provenance stamp on line 2. The body below the end marker is kept verbatim
+except for `#@embed` expansion (below).
 
 ## Options
 
@@ -112,6 +113,30 @@ tuish_need ui form
 
 The bundle discards those assignments like any other loading state; the modules
 they name are what matters.
+
+### Embedding a file
+
+A line alone inside text bundle copies — a module or the app body — replaces
+itself with a file's contents:
+
+```sh
+cat <<'PY'
+#@embed py/pull_manifest.py
+PY
+```
+
+The program stays a real `.py` file (lintable, testable) and ships embedded in
+the artifact. The rules:
+
+- The path is relative to the file containing the directive. If it is not found
+  there, the `--mod-dir` root is tried.
+- The previous line must open a **quoted** heredoc (`<<'DELIM'`); an unquoted
+  heredoc would expand data at run time.
+- The embedded file must contain no line equal to `DELIM` — it would truncate
+  the heredoc.
+- Each file may be embedded once per build.
+- The header above the markers is kept verbatim and is not scanned; a directive
+  there is refused rather than passed through.
 
 ## Limits
 

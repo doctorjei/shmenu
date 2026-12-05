@@ -246,4 +246,160 @@ _res=$( (
 assert_eq "$_res" 'HOSTSRC|HOSTMOD' \
 	"restore: host module paths survive the prologue"
 
+# ─── The parse check uses the artifact's shebang interpreter ────────────────
+cat > "$TMP/bashapp.sh" <<'EOF'
+#!/bin/bash
+#@bundle
+#@bundle-end
+_ws=(a b)
+[[ ${#_ws[@]} -eq 2 ]] && printf 'bash-ok'
+EOF
+_status "$TMP/bashapp.sh"
+assert_eq "$st" 0 "shebang: a bash app bundles (parsed under bash)"
+cp "$TMP/out" "$TMP/bashapp-bundled.sh"
+if command -v bash >/dev/null 2>&1
+then
+	_res=$(bash "$TMP/bashapp-bundled.sh" 2>&1) || _res='run-failed'
+else
+	_res='no-bash'
+fi
+assert_eq "$_res" 'bash-ok' "shebang: the bundled bash app runs"
+
+# ─── #@embed: a file is inlined inside its quoted heredoc ───────────────────
+EMB="$TMP/embedmods"
+mkdir -p "$EMB/py"
+printf 'print("embedded-ok")\n' > "$EMB/py/prog.py"
+cat > "$EMB/embedmod.sh" <<'EOF'
+if test -n "${_tuish_embedmod_loaded:-}"; then return 0; fi
+_tuish_embedmod_loaded=1
+tuish_embedmod () {
+cat <<'PY'
+#@embed py/prog.py
+PY
+}
+EOF
+printf '#!/bin/sh\n#@bundle\ntuish_need embedmod\n#@bundle-end\ntuish_embedmod\n' > "$TMP/embedapp.sh"
+_status --mod-dir "$EMB" "$TMP/embedapp.sh"
+assert_eq "$st" 0 "embed: a module embedding a file bundles"
+cp "$TMP/out" "$TMP/embed-bundled.sh"
+case "$(cat "$TMP/embed-bundled.sh")" in
+	*'print("embedded-ok")'*) present=yes ;;
+	*) present=no ;;
+esac
+assert_eq "$present" "yes" "embed: the file content is in the artifact"
+case "$(cat "$TMP/embed-bundled.sh")" in
+	*'#@embed'*) directive=left ;;
+	*) directive=gone ;;
+esac
+assert_eq "$directive" "gone" "embed: no directive survives"
+_res=$($SH_CMD "$TMP/embed-bundled.sh" 2>&1) || _res='run-failed'
+assert_eq "$_res" 'print("embedded-ok")' "embed: the enlarged heredoc still runs"
+
+# The app body is scanned too; paths are relative to the app.
+printf 'body-embedded\n' > "$TMP/bodydata.txt"
+cat > "$TMP/bodyembed.sh" <<'EOF'
+#!/bin/sh
+#@bundle
+#@bundle-end
+cat <<'TXT'
+#@embed bodydata.txt
+TXT
+EOF
+_status "$TMP/bodyembed.sh"
+assert_eq "$st" 0 "embed: the app body is scanned"
+case "$(cat "$TMP/out")" in
+	*body-embedded*) present=yes ;;
+	*) present=no ;;
+esac
+assert_eq "$present" "yes" "embed: body-relative paths resolve"
+
+# If the file is not beside the directive, the --mod-dir root is tried.
+cat > "$TMP/fallbackapp.sh" <<'EOF'
+#!/bin/sh
+#@bundle
+#@bundle-end
+cat <<'TXT'
+#@embed py/prog.py
+TXT
+EOF
+_status --mod-dir "$EMB" "$TMP/fallbackapp.sh"
+assert_eq "$st" 0 "embed: the --mod-dir root is a fallback"
+case "$(cat "$TMP/out")" in
+	*'print("embedded-ok")'*) present=yes ;;
+	*) present=no ;;
+esac
+assert_eq "$present" "yes" "embed: a mod-dir-relative file resolves"
+
+# ─── #@embed failure paths ──────────────────────────────────────────────────
+cat > "$EMB/missmod.sh" <<'EOF'
+if test -n "${_tuish_missmod_loaded:-}"; then return 0; fi
+_tuish_missmod_loaded=1
+tuish_missmod () {
+cat <<'PY'
+#@embed py/nope.py
+PY
+}
+EOF
+printf '#!/bin/sh\n#@bundle\ntuish_need missmod\n#@bundle-end\n:\n' > "$TMP/missapp.sh"
+_status --mod-dir "$EMB" "$TMP/missapp.sh"
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" "yes" "embed: a missing file is refused"
+assert_contains "$(cat "$TMP/err")" 'cannot read embedded file' \
+	"embed: the missing file is named"
+
+cat > "$EMB/unqmod.sh" <<'EOF'
+if test -n "${_tuish_unqmod_loaded:-}"; then return 0; fi
+_tuish_unqmod_loaded=1
+tuish_unqmod () {
+cat <<PY
+#@embed py/prog.py
+PY
+}
+EOF
+printf '#!/bin/sh\n#@bundle\ntuish_need unqmod\n#@bundle-end\n:\n' > "$TMP/unqapp.sh"
+_status --mod-dir "$EMB" "$TMP/unqapp.sh"
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" "yes" "embed: an unquoted heredoc is refused"
+assert_contains "$(cat "$TMP/err")" 'quoted heredoc' \
+	"embed: the unquoted heredoc is named"
+
+printf 'safe\nPY\nmore\n' > "$EMB/py/collide.py"
+cat > "$EMB/collmod.sh" <<'EOF'
+if test -n "${_tuish_collmod_loaded:-}"; then return 0; fi
+_tuish_collmod_loaded=1
+tuish_collmod () {
+cat <<'PY'
+#@embed py/collide.py
+PY
+}
+EOF
+printf '#!/bin/sh\n#@bundle\ntuish_need collmod\n#@bundle-end\n:\n' > "$TMP/collapp.sh"
+_status --mod-dir "$EMB" "$TMP/collapp.sh"
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" "yes" "embed: a delimiter collision is refused"
+
+cat > "$EMB/twicemod.sh" <<'EOF'
+if test -n "${_tuish_twicemod_loaded:-}"; then return 0; fi
+_tuish_twicemod_loaded=1
+tuish_twicemod () {
+cat <<'PY'
+#@embed py/prog.py
+PY
+cat <<'PY'
+#@embed py/prog.py
+PY
+}
+EOF
+printf '#!/bin/sh\n#@bundle\ntuish_need twicemod\n#@bundle-end\n:\n' > "$TMP/twiceapp.sh"
+_status --mod-dir "$EMB" "$TMP/twiceapp.sh"
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" "yes" "embed: embedding one file twice is refused"
+
+# The header is kept verbatim and is not scanned; a directive there must not
+# slip into the artifact.
+printf '#!/bin/sh\n#@embed py/prog.py\n#@bundle\n#@bundle-end\n:\n' > "$TMP/hdrembed.sh"
+_status "$TMP/hdrembed.sh"
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" "yes" "embed: a header directive is refused"
+
 test_summary
