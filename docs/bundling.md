@@ -80,6 +80,7 @@ except for `#@embed` expansion (below).
 |---|---|
 | `--src DIR` | Toolkit module directory (default: `<repo>/src`). |
 | `--mod-dir DIR` | The app's own module directory, looked up before `--src`. |
+| `--list-embeds` | Print the resolved embedded file paths instead of the artifact; every check still runs. |
 | `-h`, `--help` | Usage. |
 
 ### An app with its own modules
@@ -137,6 +138,30 @@ the artifact. The rules:
 - Each file may be embedded once per build.
 - The header above the markers is kept verbatim and is not scanned; a directive
   there is refused rather than passed through.
+
+`--list-embeds` prints the resolved paths (one per line) instead of the
+artifact, after running every build check. That is the set the app-side checks
+below compare against.
+
+## Checking an app
+
+`scripts/check-app.sh` builds the app and checks properties a successful build
+does not prove on its own:
+
+```sh
+sh scripts/check-app.sh installer/app.sh --mod-dir installer \
+   --embed-root installer/py
+```
+
+- the build writes nothing to stderr (a shadowed module is a finding);
+- two builds are byte-identical;
+- no `#@bundle` or `#@embed` directive survives in the artifact;
+- every regular file under each `--embed-root DIR` is named by some `#@embed`
+  (the reverse of bundle's own directive check).
+
+It is silent on success; findings go to stderr and the exit status is 1. The
+embed-root check is app policy — bundle cannot know which files are meant to
+ship — so an app declares it, e.g. for its `py/` programs.
 
 ## Limits
 

@@ -58,11 +58,13 @@
 # above the markers is kept verbatim and is not scanned; the app body and every
 # inlined module are.
 #
-# Usage: bundle.sh APP [--src DIR] [--mod-dir DIR]
+# Usage: bundle.sh APP [--src DIR] [--mod-dir DIR] [--list-embeds]
 #
 #   --src DIR      toolkit module directory (default: <repo>/src)
 #   --mod-dir DIR  the app's own module directory; looked up first, so an app
 #                  module shadows a toolkit module of the same name (warned)
+#   --list-embeds  print the resolved embedded file paths instead of the
+#                  artifact; every check still runs
 #   -h, --help     this text
 #
 # The artifact keeps the app's shebang; modules are POSIX sh. Modules are
@@ -88,6 +90,8 @@ replaced by the modules, the text above and below is kept verbatim. A line
 
   --src DIR      toolkit module directory (default: <repo>/src)
   --mod-dir DIR  the app's own module directory, looked up before --src
+  --list-embeds  print the resolved embedded file paths (one per line)
+                 instead of the artifact; every check still runs
   -h, --help     this text
 
 Silent on success, except a module name found in both directories: the first
@@ -100,6 +104,7 @@ EOF
 APP=''
 SRC_DIR=''
 MOD_DIR=''
+LIST_EMBEDS=0
 while test $# -gt 0
 do
 	case $1 in
@@ -110,13 +115,14 @@ do
 		           MOD_DIR=$2; shift 2 ;;
 		--mod-dir=*) test -z "$MOD_DIR" || die 'only one --mod-dir may be given'
 		           MOD_DIR=${1#*=}; shift ;;
+		--list-embeds) LIST_EMBEDS=1; shift ;;
 		-h|--help) _usage; exit 0 ;;
 		-*)       die "unknown option: $1" ;;
 		*)        test -z "$APP" || die 'only one app may be bundled at a time'
 		          APP=$1; shift ;;
 	esac
 done
-test -n "$APP" || die 'usage: bundle.sh APP [--src DIR] [--mod-dir DIR]'
+test -n "$APP" || die 'usage: bundle.sh APP [--src DIR] [--mod-dir DIR] [--list-embeds]'
 test -r "$APP" || die "cannot read app: $APP"
 if test -z "$SRC_DIR"
 then
@@ -404,10 +410,12 @@ _emit_with_embeds () {   # SOURCE_FILE BASE_DIR [GUARD_LINE]
 				then
 					die "$_ewe_file contains a line reading exactly '$_ewe_delim' — it would truncate the heredoc"
 				fi
-				case " $_embedded " in
-					*" $_ewe_file "*) die "$_ewe_file is embedded more than once" ;;
-				esac
-				_embedded="$_embedded $_ewe_file"
+				if printf '%s\n' "$_embedded" | grep -Fqx "$_ewe_file"
+				then
+					die "$_ewe_file is embedded more than once"
+				fi
+				_embedded="${_embedded}${_embedded:+
+}$_ewe_file"
 				cat "$_ewe_file"
 				test -z "$(tail -c 1 "$_ewe_file")" || printf '\n'
 				_ewe_prev=''
@@ -491,4 +499,9 @@ then
 	die 'an #@embed directive survived into the artifact'
 fi
 
-cat "$TMP/out"
+if test "$LIST_EMBEDS" -eq 1
+then
+	test -z "$_embedded" || printf '%s\n' "$_embedded"
+else
+	cat "$TMP/out"
+fi
