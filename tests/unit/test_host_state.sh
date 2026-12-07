@@ -111,6 +111,21 @@ got=$(
 )
 assert_eq "$got" '1' 'read: full-mode read is one byte under UTF-8'
 
+# The full-screen path: `_tuish_get_byte` (tui.sh) is defined by _tuish_init_io.
+got=$(
+	unset LC_ALL LC_CTYPE; LANG=C.utf8
+	_tuish_src_dir="$SRC"; . "$SRC/compat.sh"
+	tuish_need tui
+	if _tuish_init_io 2>/dev/null
+	then
+		printf '日本' | { _tuish_get_byte; LC_ALL=C; printf '%d' "${#_tuish_byte}"; }
+	else
+		printf 'skip'
+	fi
+)
+if test "$got" != 'skip'
+then assert_eq "$got" '1' 'tui: _tuish_get_byte is one byte under UTF-8'; fi
+
 # Base64 must encode the UTF-8 BYTES (日 = e6 97 a5 -> 5pel), not characters.
 got=$(
 	set +e +u +f
