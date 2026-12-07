@@ -93,7 +93,8 @@ tuish_str_width cjk          # TUISH_SWIDTH = 6  (2+2+1+1)
 
 There are two speeds here, and they are three orders of magnitude apart.
 
-Under `LC_ALL=C` a string of printable ASCII takes a fast path: every character is
+Under the byte guard (`LC_ALL=C`, pinned per call; see
+[compat.md](compat.md#host-state)) a string of printable ASCII takes a fast path: every character is
 one column, so the width **is** the byte count. That is ~15 µs. Anything else is
 decoded byte by byte through `_tuish_ord` and `_tuish_char_width`, which is ~4.5 ms
 for a 60-column box rule. And the test is per **string**, not per character: one
@@ -120,7 +121,8 @@ covered by the unit suites.
 
 ## UTF-8 Internals
 
-These internal functions handle byte-level UTF-8 processing under `LC_ALL=C`:
+These internal functions handle byte-level UTF-8 processing under the byte
+guard (`LC_ALL=C`, pinned per call):
 
 | Function                     | Description                            |
 |------------------------------|----------------------------------------|

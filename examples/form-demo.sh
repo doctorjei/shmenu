@@ -11,6 +11,8 @@
 #
 #   printf 'p\n' | sh examples/form-demo.sh
 
+set -eu
+
 #@bundle
 _dir="$(cd "$(dirname "$0")" && pwd)"
 _tuish_src_dir="${_dir}/../src"

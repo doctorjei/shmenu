@@ -23,6 +23,10 @@ _tuish_ord_loaded=1
 
 _tuish_init_tables ()
 {
+	# The table build slices a 255-byte payload with `?`, which matches one
+	# BYTE only under a byte-oriented locale. This module may be sourced after
+	# compat.sh has restored the host's locale, so pin C locally and restore.
+	_tuish_guard_enter
 	local _tuish_ord_i=1 _tuish_ord_chr='' _tuish_ord_d1 _tuish_ord_d2 _tuish_ord_d3
 	local _tuish_ord_fmt='' _tuish_ord_esc='' _tuish_ord_all='' _tuish_ord_rest='' _tuish_ord_next=''
 	if printf -v _tuish_ord_chr 'x' >/dev/null 2>&1 && test "$_tuish_ord_chr" = 'x'
@@ -105,6 +109,7 @@ _tuish_init_tables ()
 			_tuish_ord_i=$((_tuish_ord_i + 1))
 		done
 	fi
+	_tuish_guard_leave
 }
 _tuish_init_tables
 

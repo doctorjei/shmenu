@@ -23,14 +23,17 @@ shell feature is used without a probe or a POSIX slow sibling (see
 
 ## Locale
 
-compat.sh sets `LC_ALL=C` and `LC_CTYPE=C` at source time for consistent byte
-handling across all shells. Before overwriting them it saves the original
-values in `_tuish_orig_lang`, `_tuish_orig_lc_all`, and `_tuish_orig_lc_ctype`,
-so an app can restore the caller's locale for an external command:
+The byte-oriented work (display width, UTF-8 decoding, byte-level slicing)
+runs under `LC_ALL=C`/`LC_CTYPE=C`, but only for the duration of the calls
+that need it: a re-entrant guard pins it and restores the caller's locale on
+return. compat.sh restores the host's locale at the end of loading, so
+external commands an app runs afterwards see the user's real locale, and
+`tuish_str_width` is correct whatever that locale is. See
+[compat.md](compat.md#host-state).
 
-```sh
-LC_ALL="${_tuish_orig_lc_all:-}" my_external_command
-```
+The original values are kept in `_tuish_orig_lang`, `_tuish_orig_lc_all`, and
+`_tuish_orig_lc_ctype` (with `_tuish_orig_lc_all_set` /
+`_tuish_orig_lc_ctype_set` distinguishing unset from empty).
 
 The box glyph rows are literal UTF-8; nothing in the line layer needs the
 locale to decide what to draw.

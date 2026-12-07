@@ -10,6 +10,8 @@
 # is drawn with REPAINT=0, so every frame is a newline and the transcript is
 # deterministic and capturable.
 
+set -eu
+
 #@bundle
 _dir="$(cd "$(dirname "$0")" && pwd)"
 _tuish_src_dir="${_dir}/../src"

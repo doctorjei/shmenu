@@ -91,7 +91,7 @@ elements that use it; a direct override of an element role wins.
 | `TUISH_PROMPT_ANSWER` | The line as typed, before trimming, lowercasing or default substitution. |
 
 Return status is 0 for `choice`/`quit`/`text`, 1 for `invalid`/`eof`. A
-non-looping call (`LOOPED=0`) must be used in a guard, because the shell's
+non-looping call (`LOOPED=0`) must be used in a guard, because a host running
 `set -e` would otherwise react to the `invalid` status.
 
 `quit` is matched before the options, so it wins if a token overlaps one. The

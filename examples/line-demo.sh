@@ -11,6 +11,8 @@
 #
 # Run from any POSIX shell:  sh examples/line-demo.sh
 
+set -eu
+
 #@bundle
 _dir="$(cd "$(dirname "$0")" && pwd)"
 _tuish_src_dir="${_dir}/../src"
