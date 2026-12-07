@@ -96,7 +96,9 @@ Dependencies: `form → box prompt palette`; `box → ord str`; `prompt → pale
 `str → ord`; `progress → str`.
 
 Entry scripts that do not run from the source directory should locate the modules
-once, set `_tuish_src_dir`, and let `tuish_need` resolve the rest:
+once, set `_tuish_src_dir`, and let `tuish_need` resolve the rest. An app that
+keeps its own modules outside the toolkit tree also sets `_tuish_mod_path` to
+the toolkit directory:
 
 ```sh
 _dir="$(cd "$(dirname "$0")" && pwd)"
@@ -106,8 +108,10 @@ tuish_need form
 ```
 
 `tuish_need` checks each module's load guard first and sources only what is
-missing. With `_tuish_src_dir` unset it is a no-op for unloaded modules: that is
-**manual mode**, where the caller's own source order is the contract.
+missing, looking in `_tuish_src_dir` then the colon-separated
+`_tuish_mod_path` (the first match wins; a later copy is reported as shadowed).
+With both unset it is a no-op for unloaded modules: that is **manual mode**,
+where the caller's own source order is the contract.
 
 ## Examples
 
