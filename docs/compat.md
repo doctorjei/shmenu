@@ -39,10 +39,14 @@ and no stty probe.
 
 ## Host State
 
-Sourcing `compat.sh` does not leave the caller's process state changed. Before
-touching anything it saves `$-`'s `f`, `e` and `u` bits and the value and
-set-ness of `LC_ALL`/`LC_CTYPE`; `tuish_host_restore` (called at the end of the
-file, and available to an app) puts them back.
+Sourcing `compat.sh` does not leave the caller's **glob state, locale, or
+`-e`/`-u`** changed. Before touching anything it saves `$-`'s `f`, `e` and `u`
+bits and the value and set-ness of `LC_ALL`/`LC_CTYPE`; `tuish_host_restore`
+(called at the end of the file, and available to an app) puts them back.
+
+(On zsh, compat also normalizes zsh-specific options for POSIX compatibility.
+Those zsh-only options are not restored; the `f` glob bit is, so globbing
+returns to the host's setting.)
 
 Functions that need byte-oriented strings or glob-safe word splitting do not
 rely on a load-time pin. They call `_tuish_guard_enter` and a matching
