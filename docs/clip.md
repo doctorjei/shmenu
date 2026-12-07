@@ -38,9 +38,9 @@ for any of it.
 A terminal that does not implement OSC 52 ignores it. There is no reply to wait for
 and nothing to time out, so calling `tuish_clip_set` is always safe.
 
-`tuish_b64` is fork-free: it is built on `ord.sh`'s byte tables and `compat.sh`'s
-`LC_ALL=C`, so it encodes **bytes**, and UTF-8 payloads (emoji, CJK) round-trip
-correctly rather than being mangled per character.
+`tuish_b64` is fork-free: it is built on `ord.sh`'s byte tables and the
+per-call `C` guard (`compat.sh`), so it encodes **bytes**, and UTF-8 payloads
+(emoji, CJK) round-trip correctly rather than being mangled per character.
 
 ## Copy out, paste in
 

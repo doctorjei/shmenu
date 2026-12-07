@@ -52,6 +52,7 @@ unset _tuish_b64_rest _tuish_b64_idx _tuish_b64_c
 # builds at init.
 tuish_b64 ()
 {
+	_tuish_guard_enter
 	local _s="$1" _b1 _b2 _b3 _n _c
 	TUISH_B64=''
 	while test -n "$_s"
@@ -84,6 +85,7 @@ tuish_b64 ()
 		else TUISH_B64="${TUISH_B64}="
 		fi
 	done
+	_tuish_guard_leave
 	return 0
 }
 

@@ -20,7 +20,7 @@ tui.sh auto-detects the read method at startup.
 
 ## Locale
 
-compat.sh sets `LC_ALL=C` and `LC_CTYPE=C` at source time for consistent byte handling across all shells. Before overwriting these variables, it saves the original values in `_tuish_orig_lang`, `_tuish_orig_lc_all`, and `_tuish_orig_lc_ctype`. This allows modules like draw.sh to check the saved locale and detect UTF-8 support even after the C locale is active.
+compat.sh pins `LC_ALL=C` and `LC_CTYPE=C` only while loading and for the calls that need byte semantics (through a re-entrant guard), then restores the host's locale. It also saves the values the host had in `_tuish_orig_lang`, `_tuish_orig_lc_all`, and `_tuish_orig_lc_ctype` (with `_tuish_orig_lc_all_set` / `_tuish_orig_lc_ctype_set` distinguishing unset from empty), so modules like draw.sh can detect UTF-8 support from what the user actually had. See [compat.md](compat.md#host-state).
 
 ## Module Sourcing Order
 
@@ -50,11 +50,11 @@ backend. The readline probe is `_tuish_readline` in `compat.sh`.
 and require nothing at all, not even `compat.sh`. `md.sh` uses `hl.sh` when it is
 present and degrades to unhighlighted code lines when it is not.
 
-That is deliberate. Sourcing `compat.sh` applies `set -euf` and pins `LC_ALL=C` at
-source time, which a general-purpose script — a site generator, say — usually
-cannot accept: `set -f` alone breaks any use of filename globbing. Keeping the two
-document modules dependency-free lets such a script source them directly, and lets
-the same parse feed both it and a full tuish app.
+That is deliberate. `hl.sh` and `md.sh` keep zero dependencies so a
+general-purpose script — a site generator, say — can source them directly, and
+the same parse can feed both it and a full tuish app. When compat.sh is present,
+their entry points pin `C` for the parse and restore the caller's locale after;
+standalone they run under the caller's locale, as before.
 
 Entry scripts that do not run from the source directory set `_tuish_src_dir` to
 the directory containing the modules and source through it:

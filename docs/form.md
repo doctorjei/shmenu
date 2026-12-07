@@ -194,8 +194,8 @@ EOF. A looped prompt repaints invalid input rather than returning.
 
 - **Do not call `ask` in `$( … )`.** The results live in caller variables, and
   a command substitution is a subshell that discards them.
-- `compat.sh` sets `set -e`; guard a call when EOF matters (`if
-  tuish_question_ask; then …`).
+- A host running `set -e` (as the examples do) aborts on a nonzero call;
+  guard a call when EOF matters (`if tuish_question_ask; then …`).
 - A question block is single-use: `ask` deactivates it; `begin` again before
   declaring more items.
 - Item letters are lowercase; `OPTIONS` may use either case. The default's

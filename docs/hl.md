@@ -122,9 +122,9 @@ emit one giant token per line and merely look unhighlighted.
 **The character classes are enumerated, not ranges.** POSIX leaves range behaviour
 outside the C locale unspecified, and ksh93 honours that: in a UTF-8 locale it
 collates `ç` inside `A-Za-z`. Since a build script may render HTML in the machine's
-own locale while a reader runs under `compat.sh`'s `LC_ALL=C`, a collation-dependent
-class would let two renderers disagree about the same line. Enumeration is
-locale-proof and costs nothing — it is still one expansion.
+own locale while a reader parses through the toolkit's per-call `C` guard, a
+collation-dependent class would let two renderers disagree about the same line.
+Enumeration is locale-proof and costs nothing — it is still one expansion.
 
 ## Cost
 

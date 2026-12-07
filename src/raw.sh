@@ -99,6 +99,10 @@ tuish_raw_leave ()
 # (required in `full` mode, no-op otherwise).
 tuish_read_byte ()
 {
+	# `read -n1` counts CHARACTERS under a UTF-8 locale: one keystroke of a
+	# multibyte character would arrive whole and break the byte-oriented event
+	# parser. Pin C for the read, then restore the host's locale.
+	_tuish_guard_enter
 	_tuish_byte=''
 	case "$_tuish_raw_mode" in
 		full|single)
@@ -106,15 +110,16 @@ tuish_read_byte ()
                         # keystroke; in `single` mode echo/signals stay on.
 			if test "${_tuish_read_n:-0}" -eq 1
 			then
-				IFS= read -r -n 1 _tuish_byte 2>/dev/null || return 1
+				IFS= read -r -n 1 _tuish_byte 2>/dev/null || { _tuish_guard_leave; return 1; }
 			else
-				IFS= read -r -k 1 -u 0 _tuish_byte 2>/dev/null || return 1
+				IFS= read -r -k 1 -u 0 _tuish_byte 2>/dev/null || { _tuish_guard_leave; return 1; }
 			fi
 			;;
 		line)
 			# Canonical input: a whole line, Enter-terminated.
-			IFS= read -r _tuish_byte || return 1
+			IFS= read -r _tuish_byte || { _tuish_guard_leave; return 1; }
 			;;
 	esac
+	_tuish_guard_leave
 	return 0
 }

@@ -1256,9 +1256,14 @@ _TUISH_RK
 		# _tuish_get_byte's bash sibling for the observed race.
 		_tuish_get_byte ()
 		{
+			# One byte per read: pin C so `read -n1` does not count characters.
+			_tuish_guard_enter
 			_tuish_byte=''
-			IFS= read -r -k1 -u0 ${@:-} _tuish_byte 2>/dev/null && return 0
-			test -n "$_tuish_byte"
+			_tuish_gbrc=1
+			if IFS= read -r -k1 -u0 ${@:-} _tuish_byte 2>/dev/null; then _tuish_gbrc=0; fi
+			if test "$_tuish_gbrc" -ne 0 && test -n "$_tuish_byte"; then _tuish_gbrc=0; fi
+			_tuish_guard_leave
+			return $_tuish_gbrc
 		}
 		# Poll for input up to TUISH_IDLE_TIMEOUT, in <=30ms chunks: zsh defers
 		# signals (traps) inside the read builtin, so each chunk boundary is a
@@ -1268,15 +1273,17 @@ _TUISH_RK
 		# configured timeout instead of a fixed 270ms.
 		_tuish_idle_wait ()
 		{
+			_tuish_guard_enter
 			local _i=$_tuish_idle_chunks
 			while test $_i -gt 0
 			do
 				_tuish_byte=''
-				IFS= read -r -k1 -u0 $_tuish_idle_chunk _tuish_byte 2>/dev/null && return 0
-				test -n "$_tuish_byte" && return 0
+				if IFS= read -r -k1 -u0 $_tuish_idle_chunk _tuish_byte 2>/dev/null; then _tuish_guard_leave; return 0; fi
+				if test -n "$_tuish_byte"; then _tuish_guard_leave; return 0; fi
 				_i=$((_i - 1))
 			done
 			eval "$(:)" 2>/dev/null
+			_tuish_guard_leave
 			return 1
 		}
 		# zsh read -t0 reads a byte when one is available (unlike bash which
@@ -1292,9 +1299,14 @@ _TUISH_RN
 		# see it. Clearing first keeps a stale value from masquerading as input.
 		_tuish_get_byte ()
 		{
+			# One byte per read: pin C so `read -n1` does not count characters.
+			_tuish_guard_enter
 			_tuish_byte=''
-			IFS= read -r -d '' -n 1 ${@:-} _tuish_byte 2>/dev/null && return 0
-			test -n "$_tuish_byte"
+			_tuish_gbrc=1
+			if IFS= read -r -d '' -n 1 ${@:-} _tuish_byte 2>/dev/null; then _tuish_gbrc=0; fi
+			if test "$_tuish_gbrc" -ne 0 && test -n "$_tuish_byte"; then _tuish_gbrc=0; fi
+			_tuish_guard_leave
+			return $_tuish_gbrc
 		}
 		_tuish_idle_wait ()
 		{

@@ -5,6 +5,11 @@
 # Load guard: skip re-definition if already sourced (see tui.sh).
 if test -n "${_tuish_hl_loaded:-}"; then return 0; fi
 _tuish_hl_loaded=1
+# Byte-mode guard: compat.sh defines _tuish_guard_enter/_leave when loaded.
+# hl.sh is standalone, so pin only when that guard exists; without compat it
+# runs exactly as before (no locale pin).
+_tuish_hl_guard=0
+if command -v _tuish_guard_enter >/dev/null 2>&1; then _tuish_hl_guard=1; fi
 # src/hl.sh - Generic code highlighter
 # Standalone module. Depends on NOTHING — not compat.sh, not ord.sh, not str.sh.
 #
@@ -220,6 +225,14 @@ _tuish_hl_close ()
 
 # tuish_hl_line LINE -> TUISH_HL_PAY
 tuish_hl_line ()
+{
+	if test "$_tuish_hl_guard" -eq 1; then _tuish_guard_enter; fi
+	if _tuish_hl_line_body "$@"; then _tuish_hl_rc=0; else _tuish_hl_rc=$?; fi
+	if test "$_tuish_hl_guard" -eq 1; then _tuish_guard_leave; fi
+	return $_tuish_hl_rc
+}
+
+_tuish_hl_line_body ()
 {
 	local _hll_r="$1" _hll_p _hll_k _hll_pre _hll_t _hll_n _hll_last
 

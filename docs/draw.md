@@ -27,7 +27,7 @@ Auto-detected from locale at source time, stored in `TUISH_DRAW_BACKEND`:
 | `unicode` | UTF-8 locale detected | `┌─┐│└┘  ┏━┓┃┗┛  ╔═╗║╚╝  ╭╮╰╯`          |
 | `ascii`   | fallback              | `+-.|=` with VT100 bold for heavy style |
 
-Detection checks the saved locale variables (`_tuish_orig_lc_all`, `_tuish_orig_lc_ctype`, `_tuish_orig_lang`) captured by compat.sh before it sets `LC_ALL=C`.
+Detection checks the saved locale variables (`_tuish_orig_lc_all`, `_tuish_orig_lc_ctype`, `_tuish_orig_lang`) captured by compat.sh before it pins `LC_ALL=C` to load.
 
 `TUISH_DRAW_BACKEND` is per-context **state**, seeded from that source-time
 detection: every context starts at the detected value, but an app that switches

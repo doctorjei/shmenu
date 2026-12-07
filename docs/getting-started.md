@@ -135,8 +135,9 @@ handler with `tuish_on_event _my_handler`. See
 ## Module System
 
 For the full-screen toolkit, `compat.sh`, `ord.sh`, and `tui.sh` are the
-required modules. `compat.sh` provides shell normalization (`set -euf`,
-locale, output primitives), `ord.sh` provides ASCII lookup tables, and
+required modules. `compat.sh` provides shell normalization (a transient
+`set -euf` and locale pin, restored before it returns; output primitives),
+`ord.sh` provides ASCII lookup tables, and
 `tui.sh` provides terminal setup/teardown, traps, and IO stubs. The line
 layer (`box`, `palette`, `prompt`, `form`, `progress`) needs only `compat.sh` —
 the modules pull the rest with `tuish_need` and never touch `tui`/`term`.
@@ -213,10 +214,10 @@ may name it in its own `tuish_need`.
 
 ## Gotchas
 
-**Locale override:** compat.sh sets `LC_ALL=C` globally for byte-oriented
-string operations. Any external commands called from your event handlers
-will see the C locale. To restore the user's locale for a specific command:
-`LC_ALL="${_tuish_orig_lc_all:-}" my_command`. See [compat.md](compat.md#locale-handling).
+**Locale:** compat.sh restores the host's locale after loading, and the
+byte-oriented calls pin `C` only for their own duration, so external commands
+called from your event handlers see the user's locale. See
+[compat.md](compat.md#host-state).
 
 ## Redraw Scheduling
 

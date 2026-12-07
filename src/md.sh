@@ -5,6 +5,11 @@
 # Load guard: skip re-definition if already sourced (see tui.sh).
 if test -n "${_tuish_md_loaded:-}"; then return 0; fi
 _tuish_md_loaded=1
+# Byte-mode guard: compat.sh defines _tuish_guard_enter/_leave when loaded.
+# md.sh is standalone, so pin only when that guard exists; without compat it
+# runs exactly as before (no locale pin).
+_tuish_md_guard=0
+if command -v _tuish_guard_enter >/dev/null 2>&1; then _tuish_md_guard=1; fi
 # src/md.sh - Markdown reader
 # Standalone module. Depends on NOTHING — not compat.sh, not ord.sh, not str.sh.
 # hl.sh is OPTIONAL: without it, fenced code degrades to flat default-styled lines.
@@ -605,6 +610,14 @@ tuish_md_meta ()
 # tuish_md_feed LINE
 tuish_md_feed ()
 {
+	if test "$_tuish_md_guard" -eq 1; then _tuish_guard_enter; fi
+	if _tuish_md_feed_body "$@"; then _tuish_md_rc=0; else _tuish_md_rc=$?; fi
+	if test "$_tuish_md_guard" -eq 1; then _tuish_guard_leave; fi
+	return $_tuish_md_rc
+}
+
+_tuish_md_feed_body ()
+{
 	local _mdf_l _mdf_t _mdf_a _mdf_s
 
 	_tuish_md_sanitize "$1"
@@ -775,6 +788,14 @@ tuish_md_feed ()
 
 # tuish_md_end — flush whatever block is still open.
 tuish_md_end ()
+{
+	if test "$_tuish_md_guard" -eq 1; then _tuish_guard_enter; fi
+	if _tuish_md_end_body "$@"; then _tuish_md_rc=0; else _tuish_md_rc=$?; fi
+	if test "$_tuish_md_guard" -eq 1; then _tuish_guard_leave; fi
+	return $_tuish_md_rc
+}
+
+_tuish_md_end_body ()
 {
 	_tuish_md_flush
 	_tuish_md_code=0 _tuish_md_fm=0

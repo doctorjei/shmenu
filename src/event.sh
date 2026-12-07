@@ -214,7 +214,11 @@ tuish_on_event ()
 
 _tuish_parse_event ()
 {
+	# The raw event string can carry a literal `*` a user typed; split it with
+	# globbing off (byte mode is harmless here, `_tuish_ord` needs no pin).
+	_tuish_guard_enter
 	set -- ${1}
+	_tuish_guard_leave
 
 	local _class=$1
 	TUISH_EVENT=''

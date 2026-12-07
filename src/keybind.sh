@@ -27,6 +27,9 @@ tuish_need tui ord
 
 _tuish_kb_sanitize ()
 {
+	# Byte-wise: every non-alphanumeric byte becomes _<ord>_, so multibyte
+	# keys must be walked byte by byte.
+	_tuish_guard_enter
 	# Event name -> injective variable suffix in _tuish_kb_key.
 	#
 	# [A-Za-z0-9] stay; every other byte (including '_', the escape
@@ -49,7 +52,7 @@ _tuish_kb_sanitize ()
 		_tuish_kb_key="${_tuish_kb_key// /_32_}"
 		_tuish_kb_key="${_tuish_kb_key//\*/_42_}"
 		case "$_tuish_kb_key" in *[!A-Za-z0-9_]*) ;;
-			*) return 0 ;;
+			*) _tuish_guard_leave; return 0 ;;
 		esac
 		local _kb_tmp="$_tuish_kb_key" _kb_out='' _kb_c
 		while test -n "$_kb_tmp"
@@ -62,11 +65,12 @@ _tuish_kb_sanitize ()
 			esac
 		done
 		_tuish_kb_key="$_kb_out"
+		_tuish_guard_leave
 		return 0
 	fi
 
 	case "$_tuish_kb_key" in *[!A-Za-z0-9]*) ;;
-		*) return 0 ;;
+		*) _tuish_guard_leave; return 0 ;;
 	esac
 	local _kb_tmp="$_tuish_kb_key" _kb_out='' _kb_c
 	while test -n "$_kb_tmp"
@@ -79,6 +83,7 @@ _tuish_kb_sanitize ()
 		esac
 	done
 	_tuish_kb_key="$_kb_out"
+	_tuish_guard_leave
 }
 
 # Catch-all key, resolved once (sanitize is pure for a fixed input).

@@ -135,7 +135,9 @@ _tuish_draw_set_style ()
 
 	# Base row: 11 glyphs (h v tl tr bl br tee_r tee_l tee_d tee_u cross).
 	eval "_ss_row=\$_tuish_box_${_ss_bp}_${_ss_style}"
+	_tuish_guard_enter
 	set -- $_ss_row
+	_tuish_guard_leave
 	_tuish_draw_ch_h=$1     _tuish_draw_ch_v=$2
 	_tuish_draw_ch_tl=$3    _tuish_draw_ch_tr=$4
 	_tuish_draw_ch_bl=$5    _tuish_draw_ch_br=$6
@@ -147,7 +149,9 @@ _tuish_draw_set_style ()
 	if test "$_ss_bp" = u && test "$_sn" != "$_jn"
 	then
 		eval "_ss_row=\${_tuish_boxj_u_${_sn}_${_jn}:-}"
+		_tuish_guard_enter
 		set -- $_ss_row
+		_tuish_guard_leave
 		if test $# -ge 5
 		then
 			_tuish_draw_ch_tee_r=$1 _tuish_draw_ch_tee_l=$2

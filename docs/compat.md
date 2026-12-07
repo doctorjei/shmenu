@@ -14,11 +14,15 @@ Shell normalization and portable output. Source first, before any other module.
 
 ## What It Does
 
-- Sets `set -euf` for strict error handling
+- Saves the host's glob state, `-e`/`-u` and locale; uses `set -euf` and
+  `LC_ALL=C`/`LC_CTYPE=C` while it loads; then puts the host's state back with
+  `tuish_host_restore` (see [Host state](#host-state))
 - Disables zsh-specific options (`FLOW_CONTROL`, `GLOB`, etc.) for POSIX
   compatibility
-- Sets `LC_ALL=C` and `LC_CTYPE=C` for consistent byte handling across
-  all shells (saves original locale values for UTF-8 detection by other modules)
+- Provides the re-entrant byte/noglob guard (`_tuish_guard_enter` /
+  `_tuish_guard_leave`) that pins `LC_ALL=C`/`set -f` for the byte-oriented
+  work (string width, UTF-8 decoding, raw byte reads, md/hl lexing, base64) and
+  for glob-safe word splitting, then restores the caller's state
 - Detects whether `printf` is usable for output (`_tuish_printf` flag)
 - Probes shell features once at source time and caches them as `_tuish_*`
   flags (`_tuish_stty`, `_tuish_read_n/_k/_s/_t`, `_tuish_readline`,
@@ -29,6 +33,33 @@ Shell normalization and portable output. Source first, before any other module.
   depending on shell)
 - Aliases `local` to `typeset` for ksh93 compatibility
 - Provides `tuish_need()` for dependency-driven module loading
+
+## Host State
+
+Sourcing `compat.sh` does not leave the caller's **glob state, locale, or
+`-e`/`-u`** changed. Before touching anything it saves `$-`'s `f`, `e` and `u`
+bits and the value and set-ness of `LC_ALL`/`LC_CTYPE`; `tuish_host_restore`
+(called at the end of the file, and available to an app) puts them back.
+
+(On zsh, compat also normalizes zsh-specific options for POSIX compatibility.
+Those zsh-only options are not restored; the `f` glob bit is, so globbing
+returns to the host's setting.)
+
+Functions that need byte semantics or glob-safe splitting do not rely on a
+load-time pin. They call `_tuish_guard_enter` and a matching
+`_tuish_guard_leave`: the **outermost** enter saves the caller's locale and
+glob bit and pins `LC_ALL=C`/`set -f`; nested calls only count depth; the
+outermost leave restores. So after loading, and after **any** shmenu call
+returns, the host's glob state and locale are exactly what they were.
+
+This covers the full-screen stack too: `read -n1` counts characters under a
+UTF-8 locale, so the raw byte readers pin C for the read itself and restore
+afterwards. Your event callbacks therefore run with the host's locale, not `C`.
+
+A variable the host had unset is unset again, not emptied (`LC_ALL=` and no
+`LC_ALL` are different to a shell). `LANG` is never modified. One caveat: a
+locale variable the host had set but *not exported* is restored by value and
+exported — shells have no portable way to un-export.
 
 ## Module Loading
 
@@ -71,27 +102,23 @@ tuish_need ui form
 
 ## Locale Handling
 
-compat.sh saves the original locale values before overwriting them:
+The toolkit's byte-oriented work (display width, UTF-8 decoding, raw input
+reads, md/hl lexing, base64) is pinned to `C` per call by the guard and
+restored on return; compat.sh also restores the host's locale at the end of
+load (see [Host state](#host-state)). So `tuish_str_width` is correct whatever
+the host's locale is, and external commands an app runs from a callback see
+the user's locale.
 
-| Variable               | Description               |
-|------------------------|---------------------------|
-| `_tuish_orig_lang`     | Original `LANG` value     |
-| `_tuish_orig_lc_all`   | Original `LC_ALL` value   |
-| `_tuish_orig_lc_ctype` | Original `LC_CTYPE` value |
+The values the host had at load are still recorded, and draw.sh reads them to
+decide whether to use Unicode box-drawing characters:
 
-These are used by draw.sh to detect UTF-8 support for Unicode box-drawing
-characters.
-
-**Note:** Because `LC_ALL=C` is set globally, any user code that runs during
-the event loop (e.g., external commands that depend on locale for output
-formatting) will see the C locale, not the user's original locale.  If your
-callback needs the original locale, temporarily restore it:
-
-```sh
-my_callback () {
-    LC_ALL="${_tuish_orig_lc_all:-}" my_external_command
-}
-```
+| Variable                    | Description                                |
+|-----------------------------|--------------------------------------------|
+| `_tuish_orig_lang`          | Original `LANG` value                      |
+| `_tuish_orig_lc_all`        | Original `LC_ALL` value (empty if unset)   |
+| `_tuish_orig_lc_all_set`    | `set` if the host had `LC_ALL` set         |
+| `_tuish_orig_lc_ctype`      | Original `LC_CTYPE` value (empty if unset) |
+| `_tuish_orig_lc_ctype_set`  | `set` if the host had `LC_CTYPE` set       |
 
 ## Internal API
 
@@ -99,6 +126,8 @@ my_callback () {
 |-------------------|--------------------------------------------------------------|
 | `tuish_need()`    | Load modules on demand; guard-first, first match on `_tuish_src_dir` then `_tuish_mod_path`; manual mode when both are unset |
 | `tuish_fnfix()`   | Re-declare framework functions as ksh-style so `local` scopes  |
+| `tuish_host_restore()` | Restore the glob state, locale and `-e`/`-u` saved at load |
+| `_tuish_guard_enter()` / `_tuish_guard_leave()` | Re-entrant byte/noglob guard: outermost enter pins `LC_ALL=C` + `set -f`, outermost leave restores |
 | `_tuish_printf`   | `1` if `printf` is usable for output, `0` for mksh            |
 | `_tuish_readline` | `1` if bash's `read -e` plus `bind` is available (prompt backend) |
 | `_tuish_out()`  | Raw terminal output (printf or echo -ne depending on shell) |
