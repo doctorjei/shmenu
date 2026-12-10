@@ -42,7 +42,7 @@
 #      - line-local BPE: byte pairs merged greedily, never across a newline and
 #        never touching an escape byte; each merge is a two-symbol rule. Merges
 #        may cross a UTF-8 character, so the encoded stream is not necessarily
-#        valid UTF-8;
+#        valid UTF-8 (--ksh93 restricts merges to ASCII pairs to prevent that);
 #      - hybrid RLE: ASCII space runs use `ESC_S count` (2 B); repeated other
 #        character units use `ESC_U length count unit` (3+p B), so UTF-8 glyph
 #        and wide-space runs are caught; the length byte stops a token from
@@ -51,15 +51,17 @@
 #        payload is written `ESC !` (the marker is outside the count alphabet)
 #        and restored by a final pair of sed rules, so RLE is never disabled.
 #    RLE units are whole UTF-8 characters (a byte-periodic variant measured
-#    identical on the test set). The encoded stream may contain invalid UTF-8
-#    because of BPE; the
-#    shells are the only supported consumers. Both wrappers force LC_ALL=C
-#    while the shell reads the rule/payload here-documents and decode, then
-#    restore the caller's locale before the payload is eval'd (ksh93 93u+m
-#    segfaults or hangs on such here-documents under a UTF-8 locale). The
-#    default delivery's outer file is pure ASCII, so `sh -n`/`ksh -n` are safe;
-#    only `--embedded` artifacts can be invalid UTF-8, and `ksh -n` on one
-#    under a UTF-8 locale is the one caveat (-n does not execute the prologue).
+#    identical on the test set). Byte-level BPE may leave the encoded stream
+#    invalid UTF-8. Both wrappers force LC_ALL=C while the shell reads the
+#    rule/payload here-documents and decodes, then restore the caller's locale
+#    before the payload is eval'd: ksh93 93u+m hangs on a here-document with
+#    malformed UTF-8 under a UTF-8 locale, and -n does not execute the
+#    prologue. The default delivery's outer file is pure ASCII, so `sh -n` and
+#    `ksh -n` on it are safe; only `--embedded` artifacts can be invalid, and
+#    `ksh -n` on one is the caveat. --ksh93 restricts BPE to ASCII byte pairs,
+#    which keeps every high byte part of a whole source character; its
+#    artifact is then valid UTF-8 whenever the source is (and the build
+#    rejects a source that is not). ksh93 is the only shell that misbehaves.
 #    The three-test staged search ranks words->BPE against BPE->words on a
 #    stratified sample, then prepends RLE to the winner; level 4 tries both RLE
 #    branches. Rule tables are measured and the cheaper of a shipped table and
@@ -70,7 +72,10 @@
 #    on UBI Minimal (which has no gunzip). Level -1 is never compressed.
 #
 # THE WRAPPER IS A QUOTED HERE-DOCUMENT, not a `sed ... "$0"` extractor, so
-# `cat packed.sh | sh` works. The ksh `local=typeset` alias is defined before
+# `cat packed.sh | sh` works. The rule table is emitted through a function
+# (`_shmenu_rules () { cat <<'…' … }`) rather than a here-document directly in
+# `$(...)`: bash 5.2 collapses two adjacent 0x01 bytes in that position, and
+# 0x01 is the first BPE token. The ksh `local=typeset` alias is defined before
 # the eval because an alias is PARSE-TIME and the eval parses the whole payload
 # before running it. The decoded text is eval'd in the caller's shell, so the
 # artifact keeps the interpreter its shebang names and its positional
@@ -79,9 +84,10 @@
 # GUARANTEES. The stripped and renamed payloads parse under the interpreter the
 # shebang names; every custom candidate is decoded back and compared byte for
 # byte; the gzip/RPM round-trip is exact; the artifact is buffered and
-# parse-checked. Every byte-oriented pass and check runs under LC_ALL=C; the
-# payload itself keeps the caller's locale at run time. stdout is the product
-# and success is silent.
+# parse-checked; with --ksh93 an --embedded artifact is also checked to be
+# well-formed UTF-8. Every byte-oriented pass and check runs under LC_ALL=C; the payload
+# itself keeps the caller's locale at run time. stdout is the product and
+# success is silent.
 
 set -eu
 
@@ -94,6 +100,7 @@ RPM_HDR_B64='7avu2wMAAAAAAXNobWVudS10ZXN0LTEtMQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 LEVEL=0
 LEVEL_SET=0
 EMBEDDED=0
+KSH93=0
 APP=''
 
 usage () {
@@ -108,6 +115,7 @@ Emit a size-reduced single-file script on stdout. Silent on success.
   --pack=N                level 2, 3 or 4
   --singularity           level 4, the exact reference (alias for --pack=4)
   --embedded              no binary compression: emit the raw artifact
+  --ksh93                 keep here-documents valid UTF-8 (ksh93 -n safe)
   -h, --help              this text
 
 Redundant level aliases are allowed; conflicting levels are an error.
@@ -135,6 +143,7 @@ do
 		--pristine)    set_level -1; shift ;;
 		--singularity) set_level 4; shift ;;
 		--embedded)    EMBEDDED=1; shift ;;
+		--ksh93)       KSH93=1; shift ;;
 		-h|--help)     usage; exit 0 ;;
 		-*)            die "unknown option: $1" ;;
 		*)             test -z "$APP" || die 'only one app may be packed'
@@ -143,6 +152,10 @@ do
 done
 test -n "$APP" || die 'usage: pack.sh [OPTIONS] APP'
 test -r "$APP" || die "cannot read app: $APP"
+if test "$KSH93" -eq 1 && test "$LEVEL" -eq -1
+then
+	die '--ksh93 conflicts with --pristine: a pristine copy is not repacked'
+fi
 
 if test "$LEVEL" -eq -1
 then
@@ -425,7 +438,7 @@ build_embedded () {
 		printf '%s\n' '_shmenu_lc=${LC_ALL-}'
 		printf '%s\n' 'case ${LC_ALL+x} in x) _shmenu_lcs=1 ;; *) _shmenu_lcs=0 ;; esac'
 		printf '%s\n' 'LC_ALL=C; export LC_ALL'
-		printf "_shmenu_sed=\$(cat <<'%s'\n" '__SHMENU_SED__'
+		printf '_shmenu_rules () { cat <<%s%s%s\n' "'" '__SHMENU_SED__' "'"
 		cat "$_rules"
 		if test "$_rlef" -eq 1
 		then
@@ -435,7 +448,9 @@ build_embedded () {
 			fi
 		fi
 		printf '%s\n' '__SHMENU_SED__'
-		printf ')\n'
+		printf '}\n'
+		printf '_shmenu_sed=$(_shmenu_rules)\n'
+		printf 'unset -f _shmenu_rules\n'
 		if test "$_rlef" -eq 1 && test "$_tbl" = gen && test -s "$_rlepref.rlegen.sh"
 		then
 			cat "$_rlepref.rlegen.sh"
@@ -470,7 +485,7 @@ check_embedded () {
 	done
 	{
 		printf '%s\n' 'LC_ALL=C; export LC_ALL'
-		printf "_shmenu_sed=\$(cat <<'%s'\n" '__SHMENU_SED__'
+		printf '_shmenu_rules () { cat <<%s%s%s\n' "'" '__SHMENU_SED__' "'"
 		cat "$_rules"
 		if test "$_rlef" -eq 1
 		then
@@ -480,7 +495,9 @@ check_embedded () {
 			fi
 		fi
 		printf '%s\n' '__SHMENU_SED__'
-		printf ')\n'
+		printf '}\n'
+		printf '_shmenu_sed=$(_shmenu_rules)\n'
+		printf 'unset -f _shmenu_rules\n'
 		if test "$_rlef" -eq 1 && test "$_tbl" = gen && test -s "$_rlepref.rlegen.sh"
 		then
 			cat "$_rlepref.rlegen.sh"
@@ -555,11 +572,42 @@ parse_check () {
 	LC_ALL=C "$_intr" -n "$1" || die "the artifact does not parse under $_intr"
 }
 
+# check_utf8 FILE: fail unless every line is well-formed UTF-8. This is the
+# --ksh93 precondition: ksh93 93u+m hangs on a here-document that holds
+# malformed UTF-8 under a UTF-8 locale, and -n cannot run a prologue.
+check_utf8 () {
+	LC_ALL=C awk '
+	BEGIN { for (v = 1; v <= 255; v++) VAL[sprintf("%c", v)] = v }
+	{
+		need = 0
+		n = length($0)
+		for (i = 1; i <= n; i++) {
+			v = VAL[substr($0, i, 1)]
+			if (need > 0) {
+				if (v < 128 || v >= 192) exit 1
+				need--
+			} else if (v > 127) {
+				if (v >= 194 && v <= 223) need = 1
+				else if (v >= 224 && v <= 239) need = 2
+				else if (v >= 240 && v <= 244) need = 3
+				else exit 1
+			}
+		}
+		if (need > 0) exit 1
+	}
+	' "$1"
+}
+
 # ── Level 0 ─────────────────────────────────────────────────────────────────
 if test "$LEVEL" -eq 0
 then
 	if test "$EMBEDDED" -eq 1
 	then
+		if test "$KSH93" -eq 1
+		then
+			check_utf8 "$TMP/renamed" \
+				|| die '--ksh93: the source is not valid UTF-8; cannot make it safe'
+		fi
 		cat "$TMP/renamed"
 		exit 0
 	fi
@@ -743,7 +791,8 @@ function bpe_train(sample, m, codeoff,   syms, iter, n, i, c, prev, key,
 			if (prev != "") {
 				if (prev != LF && c != LF &&
 				    prev != ESC_S && c != ESC_S &&
-				    prev != ESC_U && c != ESC_U)
+				    prev != ESC_U && c != ESC_U &&
+				    (asciibpe + 0 == 0 || (!HIGH[prev] && !HIGH[c])))
 					_bc[prev c]++
 			}
 			prev = c
@@ -1300,6 +1349,7 @@ do
 	level_params "$_lvl"
 	LC_ALL=C awk -v src="$TMP/renamed" -v sample="$SAMPLE" -v grid="$GRID" \
 		-v modes='WB BW' -v rlemode="$RLEMODE" -v exact="$EXACT" \
+		-v asciibpe="$KSH93" \
 		-v outprefix="$TMP/c$_lvl" -f "$TMP/search.awk" \
 		|| die "the packer search failed at level $_lvl"
 	_lvl=$((_lvl + 1))
@@ -1355,4 +1405,9 @@ done
 
 test -n "$_best" || die 'the packer produced no artifact'
 parse_check "$_best"
+if test "$EMBEDDED" -eq 1 && test "$KSH93" -eq 1
+then
+	check_utf8 "$_best" \
+		|| die '--ksh93: the artifact is not valid UTF-8 (the source is not valid UTF-8?)'
+fi
 cat "$_best"

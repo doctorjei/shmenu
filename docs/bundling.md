@@ -187,7 +187,12 @@ sh scripts/pack.sh --pack=3 apps/installer.sh > installer.sh
 sh scripts/pack.sh --singularity apps/installer.sh > installer.sh  # level 4
 sh scripts/pack.sh --pristine apps/installer.sh > installer.sh     # level -1
 sh scripts/pack.sh --pack=0 --embedded apps/installer.sh > installer.sh
+sh scripts/pack.sh --embedded --ksh93 apps/installer.sh > installer.sh
 ```
+
+`--ksh93` asks for an artifact whose here-documents are valid UTF-8, so a
+static `ksh -n` cannot hang on it; it changes only non-ASCII payloads (see
+below).
 
 | level | behavior |
 |---|---|
@@ -242,19 +247,31 @@ the encoded bytes under a UTF-8 locale; the caller's locale is restored before
 `eval`, so the payload behaves normally. The default-delivery wrapper passes
 the caller's locale to the inner artifact and restores it at the same point.
 The default delivery's outer file is pure ASCII, so `sh -n` / `ksh -n` on it
-are safe. The one caveat is `ksh -n` on an `--embedded` artifact under a UTF-8
-locale: `-n` does not execute the `LC_ALL=C` prologue. Execution and piped
-input are byte-identical on bash/zsh/ksh/mksh/dash/busybox, including ksh
-under `C.UTF-8` and `en_US.UTF-8`. RLE units remain whole characters; a
-byte-periodic RLE variant measured identical on the test set, so the simpler
-form is kept.
+are safe. Execution and piped input are byte-identical on bash/zsh/ksh/mksh/
+dash/busybox, including ksh under `C.UTF-8` and `en_US.UTF-8`. RLE units
+remain whole characters; a byte-periodic RLE variant measured identical on
+the test set, so the simpler form is kept.
+
+An `--embedded` artifact can hold invalid UTF-8, and **ksh93 93u+m hangs**
+when `-n` parses such a here-document under a UTF-8 locale: `-n` does not
+execute the `LC_ALL=C` prologue. Piped input reproduces it, and a minimal
+here-document holding one lone `0xE4` hangs even from a file. ksh93 is the
+only shell affected; bash, dash, zsh, mksh and busybox parse the same bytes.
+`--ksh93` restricts BPE merges to ASCII byte pairs, which keeps every high
+byte part of a whole source character, so the artifact is valid UTF-8 whenever
+the source is; an invalid-UTF-8 source is refused rather than claimed safe.
+ASCII payloads pack to the same size; glyph-heavy payloads pay a small
+premium (glyph-saturated probe +14.6%, `src/ord.sh` +1.5%).
 
 The wrapper keeps the payload in a quoted here-document, so `cat packed.sh |
-sh` works (a `$0` extractor cannot) and the artifact still parses. It defines
-the ksh `local` alias before the eval because an alias is parse-time and the
-eval parses the payload before running it. The decode runs as `LC_ALL=C sed`,
-as do the build-time awk/sed passes and the parse checks: these are byte
-operations and must not depend on the caller's locale.
+sh` works (a `$0` extractor cannot) and the artifact still parses. The rule
+table is read through a shell function (`_shmenu_rules () { cat <<'…' }`)
+rather than a here-document directly inside `$(...)`: bash 5.2 collapses two
+adjacent `0x01` bytes in that position, and `0x01` is the first BPE token. It
+defines the ksh `local` alias before the eval because an alias is parse-time
+and the eval parses the payload before running it. The decode runs as
+`LC_ALL=C sed`, as do the build-time awk/sed passes and the parse checks:
+these are byte operations and must not depend on the caller's locale.
 
 Measured on droste's `droste-setup.sh` (514,771 B): the default level-4
 artifact is **77,679 B**; the embedded artifact is **145,419 B** (the one-flag

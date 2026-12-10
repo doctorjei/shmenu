@@ -106,13 +106,69 @@ HDR
 	printf 'echo done\n'
 } > "$TMP/escapes.sh"
 
+# A glyph-heavy payload: varied CJK, Korean, box glyphs and accents repeated
+# enough that byte-level BPE merges across character boundaries. Its embedded
+# artifact is valid UTF-8 only with --ksh93.
+{
+	printf '#!/bin/sh\n'
+	i=0
+	while test "$i" -lt 120
+	do
+		case $((i % 6)) in
+			0) printf "printf '%%s\\\\n' '%s'\n" '日本語のテキストを表示します' ;;
+			1) printf "printf '%%s\\\\n' '%s'\n" '中文文本在这里显示' ;;
+			2) printf "printf '%%s\\\\n' '%s'\n" '한국어 텍스트 표시' ;;
+			3) printf "printf '%%s\\\\n' '%s'\n" '你好，世界！这是测试。' ;;
+			4) printf "printf '%%s\\\\n' '%s'\n" '╭─┬─╮ ╰─┴─╯ ┃ │ ─ ┏ ┓ ┗ ┛' ;;
+			5) printf "printf '%%s\\\\n' '%s'\n" 'café naïve résumé — em-dash, 「quote」' ;;
+		esac
+		i=$((i + 1))
+	done
+} > "$TMP/glyph.sh"
+
+# Long space runs inside quoted data: BPE chains them into 0x01 tokens, which
+# bash 5.2 collapses if the rule table is a quoted here-document inside $(...).
+{
+	printf '#!/bin/sh\n'
+	printf 'echo %-30s END\n' "'a b'"
+	printf 'echo %-30s END\n' "'a  b'"
+	printf 'echo %-30s END\n' "'a      b'"
+	printf 'echo %-30s END\n' "'a             b'"
+} > "$TMP/spaces.sh"
+
 $SH_CMD "$TMP/app.sh" > "$TMP/app.ref" 2>&1
 $SH_CMD "$TMP/escapes.sh" > "$TMP/escapes.ref" 2>&1
+$SH_CMD "$TMP/glyph.sh" > "$TMP/glyph.ref" 2>&1
+$SH_CMD "$TMP/spaces.sh" > "$TMP/spaces.ref" 2>&1
 # A UTF-8 locale makes the RLE/glyph path and the wrapper's locale restore
 # observable: the payload must still see the caller's locale.
 LC_ALL=C.UTF-8 $SH_CMD "$TMP/runs.sh" > "$TMP/runs.ref" 2>&1
 
 _size () { wc -c < "$1"; }
+
+# valid_utf8 FILE: well-formed UTF-8, byte by byte (LC_ALL=C awk).
+valid_utf8 () {
+	LC_ALL=C awk '
+	BEGIN { for (v = 1; v <= 255; v++) VAL[sprintf("%c", v)] = v }
+	{
+		need = 0
+		n = length($0)
+		for (i = 1; i <= n; i++) {
+			v = VAL[substr($0, i, 1)]
+			if (need > 0) {
+				if (v < 128 || v >= 192) exit 1
+				need--
+			} else if (v > 127) {
+				if (v >= 194 && v <= 223) need = 1
+				else if (v >= 224 && v <= 239) need = 2
+				else if (v >= 240 && v <= 244) need = 3
+				else exit 1
+			}
+		}
+		if (need > 0) exit 1
+	}
+	' "$1"
+}
 
 # ── pristine: byte-for-byte, both spellings ─────────────────────────────────
 $SH_CMD "$PACKER" --pristine "$TMP/app.sh" > "$TMP/p1.sh" 2> "$TMP/err1"
@@ -220,6 +276,35 @@ $SH_CMD "$TMP/esc-d.sh" > "$TMP/esc-d.out" 2>&1 || :
 if cmp -s "$TMP/escapes.ref" "$TMP/esc-d.out"; then r=yes; else r=no; fi
 assert_eq "$r" yes 'escapes: default output identical'
 
+# ── --ksh93: here-documents valid UTF-8 ─────────────────────────────────────
+$SH_CMD "$PACKER" --pack=2 --embedded "$TMP/glyph.sh" > "$TMP/glyph2.sh" 2> "$TMP/err"
+assert_eq "$?" 0 'glyph: level 2 embedded exits 0'
+assert_eq "$(cat "$TMP/err")" "" 'glyph: silent'
+if valid_utf8 "$TMP/glyph2.sh"; then c=valid; else c=invalid; fi
+assert_eq "$c" invalid 'glyph: byte-level BPE can leave the artifact invalid'
+$SH_CMD "$PACKER" --ksh93 --pack=2 --embedded "$TMP/glyph.sh" \
+	> "$TMP/glyph2k.sh" 2> "$TMP/err"
+assert_eq "$?" 0 'ksh93: level 2 embedded exits 0'
+assert_eq "$(cat "$TMP/err")" "" 'ksh93: silent'
+if valid_utf8 "$TMP/glyph2k.sh"; then c=valid; else c=invalid; fi
+assert_eq "$c" valid 'ksh93: artifact is valid UTF-8'
+$SH_CMD "$TMP/glyph2.sh" > "$TMP/glyph2.out" 2>&1 || :
+$SH_CMD "$TMP/glyph2k.sh" > "$TMP/glyph2k.out" 2>&1 || :
+if cmp -s "$TMP/glyph.ref" "$TMP/glyph2.out"; then r=yes; else r=no; fi
+assert_eq "$r" yes 'glyph: output identical without --ksh93'
+if cmp -s "$TMP/glyph.ref" "$TMP/glyph2k.out"; then r=yes; else r=no; fi
+assert_eq "$r" yes 'ksh93: output identical'
+if $SH_CMD "$PACKER" --help 2>/dev/null | grep -q -- '--ksh93'; then s=yes; else s=no; fi
+assert_eq "$s" yes 'ksh93: help lists the flag'
+
+# ── the rule table survives bash's here-document handling ───────────────────
+$SH_CMD "$PACKER" --pack=2 --embedded "$TMP/spaces.sh" > "$TMP/spaces2.sh" 2> "$TMP/err"
+assert_eq "$?" 0 'spaces: level 2 embedded exits 0'
+assert_eq "$(cat "$TMP/err")" "" 'spaces: silent'
+$SH_CMD "$TMP/spaces2.sh" > "$TMP/spaces2.out" 2>&1 || :
+if cmp -s "$TMP/spaces.ref" "$TMP/spaces2.out"; then r=yes; else r=no; fi
+assert_eq "$r" yes 'spaces: output identical (rule table not corrupted)'
+
 # ── determinism ─────────────────────────────────────────────────────────────
 $SH_CMD "$PACKER" --pack=2 --embedded "$TMP/runs.sh" > "$TMP/det1.sh" 2> /dev/null
 $SH_CMD "$PACKER" --pack=2 --embedded "$TMP/runs.sh" > "$TMP/det2.sh" 2> /dev/null
@@ -249,6 +334,9 @@ assert_eq "$bad" yes 'flags: conflicting levels rejected'
 _status --pristine --pack=0
 test "$st" -ne 0 && bad=yes || bad=no
 assert_eq "$bad" yes 'flags: conflicting alias rejected'
+_status --ksh93 --pristine
+test "$st" -ne 0 && bad=yes || bad=no
+assert_eq "$bad" yes 'flags: --ksh93 with --pristine rejected'
 _status --pack=5
 test "$st" -ne 0 && bad=yes || bad=no
 assert_eq "$bad" yes 'flags: level 5 rejected'
