@@ -147,6 +147,7 @@ editor, and what the website does with all of them.
 - [Viewport Modes (viewport.sh)](docs/viewport.md) -- fullscreen, fixed, grow
 - [Hosting and Contexts](docs/hosting.md) -- one app inside another, cooperative multi-app loops
 - [Box Drawing (draw.sh)](docs/draw.md) -- styles, junctions, clipping
+- [Boxes (box.sh)](docs/box.md) -- printable line boxes, styles, ASCII backend
 - [Palette (palette.sh)](docs/palette.md) -- semantic roles, re-theming
 - [Prompts (prompt.sh)](docs/prompt.md) -- choice, yes/no, text, path, backends
 - [Forms (form.sh)](docs/form.md) -- sections, questions, status rows
