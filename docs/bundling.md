@@ -273,6 +273,17 @@ and the eval parses the payload before running it. The decode runs as
 `LC_ALL=C sed`, as do the build-time awk/sed passes and the parse checks:
 these are byte operations and must not depend on the caller's locale.
 
+### Release builds
+
+`scripts/release.sh --tag TAG [--flavors both|main|line-based] [--out DIR]`
+archives the `main` and/or `line-based` refs as
+`shmenu-<flavor>-<tag>-<shortsha>.tar.gz`, plus `SHA256SUMS` and a
+`RELEASE.md` note; it uses `git archive | gzip -9n`, so the output is
+deterministic and holds tracked files only. On GitHub, **Actions → Release →
+Run workflow** takes a tag and the flavors, runs the unit suite, builds the
+same archives and publishes them to a GitHub Release. The `line-based`
+archive is the dependency-minimal tree droste vendors.
+
 Measured on droste's `droste-setup.sh` (514,771 B): the default level-4
 artifact is **77,679 B**; the embedded artifact is **145,419 B** (the one-flag
 embedded form was 167,381 B). The packed installer's full `--dry-run`

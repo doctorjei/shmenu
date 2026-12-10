@@ -2,3 +2,6 @@
 *.swp
 .*.swp
 *~
+
+# Release output from scripts/release.sh.
+dist/

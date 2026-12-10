@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: 2026 Jei Blanchard <jjb@eng.ufl.edu>
+#
+# SPDX-License-Identifier: ISC
+
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. 2026.12.10)
+        required: true
+      flavors:
+        description: Which source trees to build
+        type: choice
+        options: [both, main, line-based]
+        default: both
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch line-based
+        run: git fetch --no-tags origin +refs/heads/line-based:refs/remotes/origin/line-based
+
+      - name: Install shells
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh ksh mksh busybox
+
+      - name: Test main
+        run: sh tests/run_tests.sh --unit bash
+
+      - name: Test line-based
+        if: inputs.flavors != 'main'
+        run: |
+          git worktree add ../line-based origin/line-based
+          cd ../line-based
+          sh tests/run_tests.sh --unit bash
+
+      - name: Build
+        run: >
+          sh scripts/release.sh --tag "${{ inputs.tag }}"
+          --flavors "${{ inputs.flavors }}" --out dist
+          --line-based-ref origin/line-based
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ inputs.tag }}" >/dev/null 2>&1; then
+            gh release upload "${{ inputs.tag }}" dist/*.tar.gz dist/SHA256SUMS --clobber
+          else
+            gh release create "${{ inputs.tag }}" \
+              dist/*.tar.gz dist/SHA256SUMS \
+              --title "shmenu ${{ inputs.tag }}" \
+              --notes-file dist/RELEASE.md
+          fi
