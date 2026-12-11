@@ -188,7 +188,13 @@ coalesces the same way a burst of plain characters does.
 
 "Input is pending" is a zero-timeout peek. It does not say a burst is *coming* -- it says
 you are **behind**: a byte is already buffered. Deferring on that with no limit is a
-livelock. Once one frame costs more than the terminal's autorepeat interval, bytes queue
+livelock.
+
+On ksh93 the peek uses a **tiny positive timeout** (`read -t0.01`), not `-t0`: a
+zero-timeout `read` can consume a buffered byte and still report the timeout without
+storing it, which silently loses a keystroke (typed text at the idle deadline reproduced
+it). The small timeout stores the byte reliably and is still an immediate availability
+check. Once one frame costs more than the terminal's autorepeat interval, bytes queue
 faster than they drain, the peek never comes back empty, and the screen is withheld until
 the key is **released**.
 

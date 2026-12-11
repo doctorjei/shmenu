@@ -1329,7 +1329,11 @@ _TUISH_RN
 		# input — the source of mksh's burst-event flakiness.
 		if test -n "${KSH_VERSION:-}"
 		then
-			_tuish_peek_byte () { _tuish_get_byte -t0; }
+			# ksh93's `-t0` read can CONSUME a byte and still report a timeout
+			# without storing it; a small positive timeout stores it reliably
+			# while staying a quick availability check. A lost peek byte is a
+			# lost keystroke (typing at the idle deadline reproduced it).
+			_tuish_peek_byte () { _tuish_get_byte -t0.01; }
 		else
 			# bash/busybox: probe with a heredoc — its data is in place
 			# before read runs, so a zero timeout can't race the writer
