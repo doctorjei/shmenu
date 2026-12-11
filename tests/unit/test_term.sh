@@ -78,6 +78,17 @@ _row="${TUISH_SEQ}50%done"
 _out=$( _tuish_buffering=0; tuish_print "$_row" )
 assert_eq "$_out" "${_esc}[32m50%done" "embedded seq + % text survives tuish_print"
 
+# The dash fallback (no ${var//pat/repl}) must emit the same literal bytes.
+# Force it on every shell so the split-at-escape path gets coverage here too.
+for _s in 'plain' '100%' 'a\b' 'a\b%c' 'trailing\' '\leading' '\\%%\\'
+do
+	_out=$( _tuish_buffering=0; _tuish_subst=0; tuish_print "$_s" )
+	assert_eq "$_out" "$_s" "print fallback preserves [$_s]"
+done
+_long_print=$(printf '%01000d' 0 | tr 0 'a')
+_out=$( _tuish_buffering=0; _tuish_subst=0; tuish_print "$_long_print" )
+assert_eq "$_out" "$_long_print" "print fallback keeps a 1 KB line intact"
+
 # ─── tuish_put_at: place then print, no width computation ────────
 TUISH_LINES=24
 _out=$( _tuish_buffering=0; tuish_put_at 1 1 'hi' )

@@ -98,7 +98,7 @@ if test -n "$_shell"
 then
 	run_shell_tests "$_shell" "$_suite"
 else
-	for shell in bash zsh ksh mksh
+	for shell in dash bash zsh ksh mksh
 	do
 		if ! command -v "$shell" >/dev/null 2>&1
 		then

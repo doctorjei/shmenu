@@ -37,14 +37,31 @@ Set once at load, `1` or `0`, and never re-probed:
 
 | Flag | Meaning |
 |---|---|
-| `_tuish_stty` | `stty` is present (raw mode possible) |
+| `_tuish_stty` | `stty` can set raw mode on the current stdin (save/raw/restore probe, not a PATH check) |
 | `_tuish_read_n` | `read -n 1` reads one key |
 | `_tuish_read_k` | `read -k 1` reads one key (zsh) |
 | `_tuish_read_s` | `read -s` is supported |
 | `_tuish_read_t` | `read -t` is supported |
+| `_tuish_read_dd` | `dd` can read a byte (the last-resort single-key backend) |
 
 Each probe verifies behavior, not recognition: zsh accepts `read -n` as a
-completion flag that reads nothing, so a parse-only check would lie.
+completion flag that reads nothing, so a parse-only check would lie. Like
+`compat.sh`'s probes they run in command substitutions, so a fork-free shell
+can load them; `stty` is probed by actually saving, setting and restoring the
+terminal state, because a fork-free host can ship the applet and still reject
+the ioctl.
+
+### The `dd` tier
+
+`dd` is not part of the minimal core (see the architecture spec), but on a
+shell that has `stty` and no `read -n`/`-k` — dash — it is the only way to get
+single keys. When the probe finds it, `raw.sh` uses `_tuish_dd_byte`: one
+`dd bs=64 count=1` fills a buffer (with a sentinel that preserves trailing
+newlines), then bytes are popped one at a time under the byte guard. Read
+timing is `min 0 time 1`, so a key returns immediately and an empty read is a
+0.1 s idle tick. Expect ~4 ms per key burst and a 10 Hz idle floor; NUL bytes
+cannot be represented in a shell variable. Without `dd` the tier stays `line`,
+unchanged.
 
 ## Notes
 

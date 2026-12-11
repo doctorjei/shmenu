@@ -66,21 +66,28 @@ tuish_print ()
 		_tuish_write "$_p"
 		return
 	fi
-	# POSIX sibling: rebuild the string, doubling '\' and (for printf) '%'.
-	local _p_rest=$_p _p_out='' _p_c
-	while test -n "$_p_rest"
+	# POSIX sibling (dash): no `${var//pat/repl}`, so split at each escape
+	# character and double it. Per OCCURRENCE, not per byte — a long line with
+	# no escapes is one scan, and the per-byte loop was O(n²) from rebuilding
+	# the result a character at a time.
+	local _p_rest=$_p _p_out=''
+	while case "$_p_rest" in *'\'*) true;; *) false;; esac
 	do
-		_p_c=${_p_rest%"${_p_rest#?}"}
-		_p_rest=${_p_rest#?}
-		case "$_p_c" in
-			'\') _p_out="${_p_out}\\\\";;
-			'%') if test $_tuish_printf -eq 1
-			     then _p_out="${_p_out}%%"
-			     else _p_out="${_p_out}%"
-			     fi;;
-			*) _p_out="${_p_out}${_p_c}";;
-		esac
+		_p_out="${_p_out}${_p_rest%%\\*}\\\\"
+		_p_rest=${_p_rest#*\\}
 	done
+	_p_out="$_p_out$_p_rest"
+	if test "$_tuish_printf" -eq 1
+	then
+		_p_rest=$_p_out
+		_p_out=''
+		while case "$_p_rest" in *'%'*) true;; *) false;; esac
+		do
+			_p_out="${_p_out}${_p_rest%%%*}%%"
+			_p_rest=${_p_rest#*%}
+		done
+		_p_out="$_p_out$_p_rest"
+	fi
 	_tuish_write "$_p_out"
 }
 # _tuish_clip_avail COL  ->  _tuish_avail

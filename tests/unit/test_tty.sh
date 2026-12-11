@@ -28,6 +28,47 @@ stty ()
 
 printf 'Unit tests: tty.sh terminal-mode primitives\n'
 
+assert_eq "${_tuish_stty:-0}" 1 'tty: stty probe accepts the working stub'
+
+# The probe must reject a stty that cannot set raw mode on stdin (the wasi-sh
+# case: the applet exists, the ioctl fails). Fresh shell, failing stub.
+_pt=$( (
+	_tuish_src_dir="$TESTS_DIR/../src"
+	. "$_tuish_src_dir/compat.sh"
+	stty () { return 1; }
+	unset _tuish_tty_loaded _tuish_stty 2>/dev/null || :
+	. "$_tuish_src_dir/tty.sh"
+	printf '%s' "${_tuish_stty:-x}"
+) )
+assert_eq "$_pt" 0 'tty: stty probe rejects a non-working stty'
+
+# ─── dd tier: buffered byte reader ──────────────────────────────
+# The sentinel must keep a trailing newline that a command substitution
+# would otherwise strip.
+dd () { printf 'ab\n'; }
+_tuish_dd_buf=''
+_tuish_dd_fill
+assert_eq "$_tuish_dd_buf" "ab
+" 'tty: dd fill preserves a trailing newline'
+
+# Drain a preloaded buffer one byte at a time; an empty dd ends the loop.
+dd () { :; }
+_tuish_dd_buf=$(printf 'ab\ncd')
+_got=''
+while _tuish_dd_byte
+do _got="${_got}${_tuish_byte}"
+done
+assert_eq "$_got" 'ab
+cd' 'tty: dd byte reader drains the buffer in order'
+
+# Multibyte input is delivered as its UTF-8 bytes, reconstructing the text.
+_tuish_dd_buf=$(printf '\346\227\245')
+_got=''
+while _tuish_dd_byte
+do _got="${_got}${_tuish_byte}"
+done
+assert_eq "$_got" "$(printf '\346\227\245')" 'tty: dd byte reader round-trips UTF-8 bytes'
+
 _tuish_tty_save
 assert_eq "$_tuish_tty_saved" 'saved-state' 'tty: save captures stty -g'
 

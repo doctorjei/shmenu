@@ -25,9 +25,12 @@ one-time capability probes. Source first, before any other module.
   word splitting local to a call
 - Detects whether `printf` is usable for output (`_tuish_printf` flag)
 - Probes shell features once at source time and caches them as `_tuish_*`
-  flags: `_tuish_readline`, `_tuish_local`, `_tuish_pipefail`,
-  `_tuish_substr`, `_tuish_subst`, `_tuish_test`, `_tuish_arith`. Modules read
-  the flags instead of re-probing.
+  flags: `_tuish_readline`, `_tuish_pipefail`, `_tuish_substr`,
+  `_tuish_subst`, `_tuish_test`, `_tuish_arith`. Modules read the flags
+  instead of re-probing. The probes run in command substitutions, not
+  `( … )` subshells, so a fork-free shell (wasi-sh) can source the toolkit;
+  a failing probe is contained and only its flag becomes 0. `local` is not
+  probed: `tuish_fnfix` already makes it scope, and no module consumes a flag.
 - Provides `_tuish_out()` for output (uses `printf` or `echo -ne` depending on
   shell)
 - Aliases `local` to `typeset` for ksh93 compatibility, and provides
@@ -35,9 +38,9 @@ one-time capability probes. Source first, before any other module.
 - Provides `tuish_need()` for dependency-driven module loading
 
 <!-- #@full-only -->
-The full tree's raw-input probes (`_tuish_stty`, `_tuish_read_n/_k/_s/_t`)
-live in `tty.sh`, not here; the same guard covers its raw byte reads, md/hl
-lexing and base64.
+The full tree's raw-input probes (`_tuish_stty`, `_tuish_read_n/_k/_s/_t`,
+`_tuish_read_dd`) live in `tty.sh`, not here; the same guard covers its raw
+byte reads, md/hl lexing and base64.
 <!-- #@full-only-end -->
 
 The line layer never touches a tty: there are no terminal-mode primitives here

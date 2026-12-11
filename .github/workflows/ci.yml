@@ -6,9 +6,9 @@ name: CI
 
 on:
   push:
-    branches: [main, line-based]
+    branches: [main]
   pull_request:
-    branches: [main, line-based]
+    branches: [main]
 
 jobs:
   line-package:
@@ -22,8 +22,11 @@ jobs:
       - name: Generate the line-based tree
         run: sh scripts/line-based.sh --out "$RUNNER_TEMP/line-based" --ref HEAD
 
-      - name: Test the generated tree
+      - name: Test the generated tree (bash)
         run: cd "$RUNNER_TEMP/line-based" && sh tests/run_tests.sh --unit bash
+
+      - name: Test the generated tree (dash, the floor)
+        run: cd "$RUNNER_TEMP/line-based" && sh tests/run_tests.sh --unit dash
 
   lint:
     runs-on: ubuntu-latest
@@ -41,7 +44,7 @@ jobs:
       - name: Syntax-check every script under all shells
         run: |
           status=0
-          for shell in bash zsh ksh mksh 'busybox sh'; do
+          for shell in bash dash zsh ksh mksh 'busybox sh'; do
             echo "=== $shell -n ==="
             # -n1: sh -n reads only its FIRST file arg (the rest become $1, $2…),
             # so each script must be checked individually.
@@ -56,8 +59,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shell: [bash, zsh, ksh, mksh, busybox-sh]
+        shell: [bash, dash, zsh, ksh, mksh, busybox-sh]
         suite: [unit, integration]
+        exclude:
+          # dash has no read -n/-k/-t, so the integration suite skips itself.
+          - shell: dash
+            suite: integration
 
     name: ${{ matrix.suite }} (${{ matrix.shell }})
 

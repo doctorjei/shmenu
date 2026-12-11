@@ -101,15 +101,20 @@ if test -n "$_tmp"; then rm -rf "$_tmp"; fi
 
 # ── Full-tree byte paths under a UTF-8 host ─────────────────────
 # `read -n1` counts characters under UTF-8; the reader must pin C so a
-# multibyte keystroke arrives one BYTE at a time.
-got=$(
-	unset LC_ALL LC_CTYPE; LANG=C.utf8
-	_tuish_src_dir="$SRC"; . "$SRC/compat.sh"
-	. "$SRC/raw.sh"
-	_tuish_raw_mode=full _tuish_read_n=1
-	printf '日本' | { tuish_read_byte; LC_ALL=C; printf '%d' "${#_tuish_byte}"; }
-)
-assert_eq "$got" '1' 'read: full-mode read is one byte under UTF-8'
+# multibyte keystroke arrives one BYTE at a time. Only shells with `read -n`
+# can exercise this (dash has neither -n nor -k; its dd tier is tested in
+# test_tty.sh).
+if printf 'x\n' | { IFS= read -r -n 1 _hs_v 2>/dev/null; [ "$_hs_v" = x ]; }
+then
+	got=$(
+		unset LC_ALL LC_CTYPE; LANG=C.utf8
+		_tuish_src_dir="$SRC"; . "$SRC/compat.sh"
+		. "$SRC/raw.sh"
+		_tuish_raw_mode=full _tuish_read_n=1
+		printf '日本' | { tuish_read_byte; LC_ALL=C; printf '%d' "${#_tuish_byte}"; }
+	)
+	assert_eq "$got" '1' 'read: full-mode read is one byte under UTF-8'
+fi
 
 # The full-screen path: `_tuish_get_byte` (tui.sh) is defined by _tuish_init_io.
 got=$(

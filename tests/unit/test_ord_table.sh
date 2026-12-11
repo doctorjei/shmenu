@@ -21,6 +21,14 @@
 
 set -euf
 
+# The table is BYTES: every entry must be exactly one byte. Pin C for the
+# whole suite, or the assertion itself lies — ksh93 under a UTF-8 locale
+# reports a lone high byte (e.g. 0xC0) as `${#c}` = 4 even though the stored
+# value is the correct single byte. The toolkit's own byte work pins C the
+# same way.
+LC_ALL=C
+export LC_ALL
+
 TESTS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 _tuish_src_dir="$TESTS_DIR/../src"
 . "$TESTS_DIR/lib/test_framework.sh"

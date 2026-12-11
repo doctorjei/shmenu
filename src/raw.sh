@@ -22,9 +22,14 @@ tuish_need tty
 # Raw input degrades gracefully; its use requires acceptance of graceful functional downgrade.
 # Tier is decided once (here) at source time from tty.sh's cached probes with no re-probing:
 #
-#   full   — stty & single-character read (`read -n 1` / `read -k 1`); signal capture & no echo
-#   single — no stty, but single-character read: always echos, signals are uncaptured
-#   line   — neither: canonical line input with warning
+#   full   — stty & a single-key reader; signal capture & no echo
+#   single — no stty, but a single-key `read`: always echos, signals are uncaptured
+#   line   — no single-key reader: canonical line input with warning
+#
+# The single-key reader is `read -n 1`, `read -k 1`, or — on dash, which has
+# stty but neither read flag — a buffered `dd` chunk reader (slow: ~4 ms/key,
+# 0.1 s idle granularity). `dd` is outside the minimal core: when it is absent
+# (klibc, wasi-sh) the tier is `line`, exactly as before.
 #
 # Public API:
 #   tuish_raw_enter  — enter raw mode (no-op unless `full`)
@@ -36,14 +41,23 @@ tuish_need tty
 # belongs to tinit/event-loop layer (if applicable), not here.
 
 # ─── Tier selection (source time) ────────────────────────────────
-if test "${_tuish_read_n:-0}" -ne 1 && test "${_tuish_read_k:-0}" -ne 1
+_tuish_raw_backend=''
+if test "${_tuish_read_n:-0}" -eq 1
+then _tuish_raw_backend=read_n
+elif test "${_tuish_read_k:-0}" -eq 1
+then _tuish_raw_backend=read_k
+elif test "${_tuish_read_dd:-0}" -eq 1 && test "${_tuish_stty:-0}" -eq 1
+then _tuish_raw_backend=dd
+fi
+
+if test -z "$_tuish_raw_backend"
 then
 	# No single-character read; canonical line input only. Warn once to stderr.
 	_tuish_raw_mode=line
 	printf '%s\n' 'tuish: raw input unavailable (no single-character read); using line input' >&2
 elif test "${_tuish_stty:-0}" -eq 1
 then
-	# stty & single-character read → true raw mode.
+	# stty & a single-key reader → true raw mode.
 	_tuish_raw_mode=full
 else
 	# single-character read without stty → degraded single key.
@@ -72,6 +86,9 @@ tuish_raw_enter ()
 	_tuish_tty_save
 	_tuish_raw_saved=$_tuish_tty_saved
 	_tuish_tty_raw
+	# The dd tier reads chunks with a short timeout; keys still return at once.
+	if test "$_tuish_raw_backend" = dd
+	then _tuish_tty_dd_timing; fi
 
 	_tuish_raw_active=1
 	return 0
@@ -110,8 +127,11 @@ tuish_read_byte ()
 	case "$_tuish_raw_mode" in
 		full|single)
 			# Exactly one key. In `full` mode stty raw is active, so this is single
-                        # keystroke; in `single` mode echo/signals stay on.
-			if test "${_tuish_read_n:-0}" -eq 1
+			# keystroke; in `single` mode echo/signals stay on.
+			if test "$_tuish_raw_backend" = dd
+			then
+				_tuish_dd_byte || { _tuish_guard_leave; return 1; }
+			elif test "${_tuish_read_n:-0}" -eq 1
 			then
 				IFS= read -r -n 1 _tuish_byte 2>/dev/null || { _tuish_guard_leave; return 1; }
 			else

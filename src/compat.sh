@@ -424,16 +424,23 @@ _tuish_probe ()
 # later branches for specific shells / environments. Covers:
 #
 #   _tuish_readline                         bash `read -e` + readline `bind` (line editing)
-#   _tuish_local                            `local` scopes inside a POSIX function
 #   _tuish_pipefail                         `set -o pipefail`
 #   _tuish_substr/_tuish_subst              `${var:off:len}` / `${var//pat/repl}`
 #   _tuish_test/_tuish_arith                `[[ ]]` / `(( ))`
 #
 # The probe must *verify* behavior, not merely that the syntax parses; e.g., zsh accepts `read -n`
-# (for which it is a completion flag there that reads nothing), and absent `local` fails the same
-# way as a leaking one does. Each test ends in `[ … ]` to check its actual result.
+# (for which it is a completion flag there that reads nothing). Each test ends in `[ … ]` to check
+# its actual result.
+#
+# The container is a COMMAND SUBSTITUTION, not a `( … )` subshell: a fork-free shell (wasi-sh,
+# which runs busybox ash in-process) has no `fork()` and cannot run a subshell, but executes
+# command substitutions and pipes. On shells that do fork, this is one fork per probe, the same
+# as a subshell; the probe's stderr is redirected INSIDE the substitution so a failing probe is
+# contained to its command, and only its flag becomes 0. (The expansions that would abort the
+# nested shell when unsupported are exactly the ones being probed, so each needs its own
+# substitution; merging several into one is only safe for the non-fatal probes.)
 
-	if ( set +eu; eval "$2" ) 2>/dev/null
+	if _tuish_probe_r=$( set +eu; eval "$2" 2>/dev/null )
 	then
 		eval "$1=1"
 	else
@@ -452,14 +459,9 @@ _tuish_probe _tuish_readline '
 	printf "x\n" | { read -e -r _tuish_probe_v; [ "$_tuish_probe_v" = x ]; }
 '
 
-# Whether `local` scopes correctly inside a POSIX function. False when it leaks or is absent.
-_tuish_probe _tuish_local '
-	_tuish_probe_v=out
-	_tuish_probe_f () { local _tuish_probe_v=in; }
-	_tuish_probe_f && [ "$_tuish_probe_v" = out ]
-'
-
-# Shell-syntax flags (fast/slow selection).
+# Shell-syntax flags (fast/slow selection). `local` is not probed: `tuish_fnfix`
+# already makes it scope by re-declaring framework functions (and upstream main's
+# polyfill does the same), so a cached flag would have no consumer.
 _tuish_probe _tuish_pipefail 'set -o pipefail'
 _tuish_probe _tuish_substr '_tuish_probe_v=abcdef; [ "${_tuish_probe_v:1:3}" = bcd ]'
 _tuish_probe _tuish_subst '_tuish_probe_v=aaa; [ "${_tuish_probe_v//a/b}" = bbb ]'
@@ -472,6 +474,7 @@ _tuish_probe _tuish_arith '
 
 # The harness is single-use; drop it so "no re-probing" is enforced by absence.
 unset -f _tuish_probe
+unset _tuish_probe_r 2>/dev/null || :
 
 # ─── Leave the host as we found it ───────────────────────────────
 # Everything above ran under `set -euf` and LC_ALL=C. Restore the caller's
