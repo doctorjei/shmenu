@@ -25,10 +25,10 @@ Shell normalization and portable output. Source first, before any other module.
   for glob-safe word splitting, then restores the caller's state
 - Detects whether `printf` is usable for output (`_tuish_printf` flag)
 - Probes shell features once at source time and caches them as `_tuish_*`
-  flags (`_tuish_stty`, `_tuish_read_n/_k/_s/_t`, `_tuish_readline`,
-  `_tuish_local`, `_tuish_pipefail`, `_tuish_substr`, `_tuish_subst`,
-  `_tuish_test`, `_tuish_arith`); modules read the flags instead of
-  re-probing
+  flags (`_tuish_readline`, `_tuish_local`, `_tuish_pipefail`,
+  `_tuish_substr`, `_tuish_subst`, `_tuish_test`, `_tuish_arith`); modules
+  read the flags instead of re-probing. The raw-input probes (`_tuish_stty`,
+  `_tuish_read_n/_k/_s/_t`) live in `tty.sh`, which only the full tree ships.
 - Provides `_tuish_out()` for raw terminal output (uses `printf` or `echo -ne`
   depending on shell)
 - Aliases `local` to `typeset` for ksh93 compatibility

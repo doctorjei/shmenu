@@ -6,10 +6,13 @@
 if test -n "${_tuish_raw_loaded:-}"; then return 0; fi
 _tuish_raw_loaded=1
 
+# Dependencies (auto-sourced): tty (terminal mode primitives and probes).
+tuish_need tty
+
 # src/raw.sh — raw input, a soft requirement.
 # Source after compat.sh.  Do not execute directly.
 #
-# Terminal-mode setup uses compat.sh's shared _tuish_tty_save/_raw/_restore
+# Terminal-mode setup uses tty.sh's shared _tuish_tty_save/_raw/_restore
 # primitives, the same ones tui.sh's device layer uses.
 #
 # Sourcing this file OPTS IN to raw input. It is not pulled incidentally by
@@ -17,7 +20,7 @@ _tuish_raw_loaded=1
 # input declares `tuish_need raw` at its top.
 #
 # Raw input degrades gracefully; its use requires acceptance of graceful functional downgrade.
-# Tier is decided once (here) at source time from compat.sh's cached flags with no re-probing:
+# Tier is decided once (here) at source time from tty.sh's cached probes with no re-probing:
 #
 #   full   — stty & single-character read (`read -n 1` / `read -k 1`); signal capture & no echo
 #   single — no stty, but single-character read: always echos, signals are uncaptured

@@ -5,7 +5,8 @@
 # SPDX-License-Identifier: ISC
 
 # src/tui.sh - Terminal UI core: setup, teardown, traps, IO stubs
-# Source compat.sh and ord.sh first, then this file.  Do not execute directly.
+# Source compat.sh, ord.sh and tty.sh first (or use tuish_need), then this
+# file.  Do not execute directly.
 #
 # Provides:
 #   tuish_init             - set up terminal for TUI (raw mode, protocol detection)
@@ -53,8 +54,10 @@
 if test -n "${_tuish_tui_loaded:-}"; then return 0; fi
 _tuish_tui_loaded=1
 
-# Dependencies (auto-sourced): ord (ESC byte and code tables).
+# Dependencies (auto-sourced): ord (ESC byte and code tables), tty (terminal
+# mode primitives; full-tree only, which is why compat.sh does not carry them).
 tuish_need ord
+tuish_need tty
 
 # sgr.sh chooses its output sink once, at source time. If it was sourced before
 # tui (line-layer use that later grew a screen stack), re-point it at the

@@ -8,7 +8,7 @@ SPDX-License-Identifier: ISC
 
 Terminal setup, teardown, traps, and IO stubs. This is the required core
 module that manages the terminal lifecycle. Source `compat.sh` first; `tui.sh`
-pulls `ord.sh` itself.
+pulls `ord.sh` and `tty.sh` itself.
 
 ```sh
 _tuish_src_dir=./src

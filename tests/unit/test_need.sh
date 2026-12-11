@@ -65,6 +65,7 @@ assert_eq "$_tuish_memo_k0" 'sentinel' 'need: loaded module is not re-sourced'
 tuish_need draw
 assert_eq "${_tuish_draw_loaded:-}" 1 'need: draw loads'
 assert_eq "${_tuish_term_loaded:-}" 1 'need: draw pulls term'
+assert_eq "${_tuish_tty_loaded:-}" 1 'need: tui pulls tty'
 assert_eq "${_tuish_tui_loaded:-}" 1 'need: term pulls tui'
 assert_eq "${_tuish_sgr_loaded:-}" 1 'need: term pulls sgr'
 assert_eq "${_tuish_str_loaded:-}" 1 'need: term pulls str'
@@ -86,26 +87,28 @@ assert_eq "$_d" 0 'need: keybind dispatch wins over the tui stub'
 # ─── Sourcing a leaf module directly pulls its chain ─────────────
 _res=$( (
 	unset _tuish_draw_loaded _tuish_term_loaded _tuish_tui_loaded \
-	      _tuish_str_loaded _tuish_sgr_loaded _tuish_ord_loaded
+	      _tuish_tty_loaded _tuish_str_loaded _tuish_sgr_loaded _tuish_ord_loaded
 	. "$_tuish_src_dir/draw.sh" || exit 1
 	_r=''
 	test -n "${_tuish_draw_loaded:-}" && _r="${_r}d"
 	test -n "${_tuish_term_loaded:-}" && _r="${_r}t"
 	test -n "${_tuish_tui_loaded:-}" && _r="${_r}u"
+	test -n "${_tuish_tty_loaded:-}" && _r="${_r}y"
 	test -n "${_tuish_str_loaded:-}" && _r="${_r}s"
 	test -n "${_tuish_sgr_loaded:-}" && _r="${_r}g"
 	test -n "${_tuish_ord_loaded:-}" && _r="${_r}o"
 	printf '%s' "$_r"
 ) ) || _res='subshell-failed'
-assert_eq "$_res" 'dtusgo' 'need: sourcing draw.sh pulls term, tui, str, sgr, ord'
+assert_eq "$_res" 'dtuysgo' 'need: sourcing draw.sh pulls term, tui, tty, str, sgr, ord'
 
 # ─── Manual order still works with no _tuish_src_dir ─────────────
 _res=$( (
 	_tuish_src_dir=''
 	unset _tuish_draw_loaded _tuish_term_loaded _tuish_tui_loaded \
-	      _tuish_str_loaded _tuish_sgr_loaded _tuish_ord_loaded \
+	      _tuish_tty_loaded _tuish_str_loaded _tuish_sgr_loaded _tuish_ord_loaded \
 	      _tuish_event_loaded _tuish_hid_loaded _tuish_keybind_loaded
 	. "$_tuish_src_dir_abs/ord.sh" || exit 1
+	. "$_tuish_src_dir_abs/tty.sh" || exit 1
 	. "$_tuish_src_dir_abs/tui.sh" || exit 1
 	. "$_tuish_src_dir_abs/sgr.sh" || exit 1
 	. "$_tuish_src_dir_abs/term.sh" || exit 1

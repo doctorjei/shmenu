@@ -140,6 +140,7 @@ editor, and what the website does with all of them.
 
 - [Getting Started](docs/getting-started.md) -- examples, architecture, module system
 - [Core (tui.sh)](docs/tui.md) -- lifecycle, buffering, terminal variables
+- [Terminal Mode (tty.sh)](docs/tty.md) -- raw-mode primitives and probes, shared by tui and raw
 - [Terminal Output (term.sh)](docs/term.md) -- cursor, text placement, clearing, scrolling
 - [SGR Color and Style (sgr.sh)](docs/sgr.md) -- colors and text attributes
 - [Event Loop (event.sh)](docs/event.md) -- event lifecycle, redraw scheduling

@@ -134,20 +134,21 @@ handler with `tuish_on_event _my_handler`. See
 
 ## Module System
 
-For the full-screen toolkit, `compat.sh`, `ord.sh`, and `tui.sh` are the
-required modules. `compat.sh` provides shell normalization (a transient
+For the full-screen toolkit, `compat.sh`, `ord.sh`, `tty.sh`, and `tui.sh`
+are the required modules. `compat.sh` provides shell normalization (a transient
 `set -euf` and locale pin, restored before it returns; output primitives),
-`ord.sh` provides ASCII lookup tables, and
-`tui.sh` provides terminal setup/teardown, traps, and IO stubs. The line
+`ord.sh` provides ASCII lookup tables, `tty.sh` the terminal-mode primitives,
+and `tui.sh` provides terminal setup/teardown, traps, and IO stubs. The line
 layer (`box`, `palette`, `prompt`, `form`, `progress`) needs only `compat.sh` —
 the modules pull the rest with `tuish_need` and never touch `tui`/`term`.
 Everything else is optional -- source only what your app needs.
 
 | Module        | Provides                                            | Depends on            |
 |---------------|-----------------------------------------------------|-----------------------|
-| `compat.sh`   | shell options, portable output, ksh93 `local` alias, terminal-mode primitives | -- |
+| `compat.sh`   | shell options, portable output, ksh93 `local` alias | -- |
 | `ord.sh`      | ASCII ord/chr lookup tables                         | `compat.sh`           |
-| `tui.sh`      | terminal setup, teardown, traps, IO stubs, state, contexts | `compat.sh`    |
+| `tty.sh`      | terminal-mode primitives and raw-input probes       | `compat.sh`           |
+| `tui.sh`      | terminal setup, teardown, traps, IO stubs, state, contexts | `compat.sh`, `ord.sh`, `tty.sh` |
 | `term.sh`     | cursor, text placement, clearing, scroll regions    | `tui.sh`, `str.sh`, `sgr.sh`, `ord.sh` |
 | `sgr.sh`      | SGR color and text-attribute primitives              | `compat.sh`, `ord.sh` |
 | `event.sh`    | event loop, dispatch, redraw scheduling             | `tui.sh`, `ord.sh`    |

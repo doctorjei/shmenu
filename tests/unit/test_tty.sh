@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier: ISC
 
-# Unit tests for compat.sh's terminal-mode primitives, shared by tui.sh and
+# Unit tests for tty.sh's terminal-mode primitives, shared by tui.sh and
 # raw.sh. A stub stty records the calls instead of touching the terminal.
 
 set -euf
@@ -24,8 +24,9 @@ stty ()
 }
 
 . "$_tuish_src_dir/compat.sh"
+. "$_tuish_src_dir/tty.sh"
 
-printf 'Unit tests: compat.sh terminal-mode primitives\n'
+printf 'Unit tests: tty.sh terminal-mode primitives\n'
 
 _tuish_tty_save
 assert_eq "$_tuish_tty_saved" 'saved-state' 'tty: save captures stty -g'
