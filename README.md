@@ -127,6 +127,7 @@ bash examples/canvas_demo.sh  # Two independently scrollable clipped panels
 bash examples/debug.sh        # Live event inspector
 bash examples/width.sh        # Unicode width ACID test
 bash examples/slow_menu.sh    # Streaming output in a grow viewport
+sh examples/sgr-demo.sh       # SGR attributes and colors
 sh examples/line-demo.sh      # Line layer: boxes, palette, prompts (feed an answer)
 sh examples/form-demo.sh      # Line form: section, question, prompt
 sh examples/progress-demo.sh  # Line progress: repaint line and append block
@@ -161,6 +162,13 @@ editor, and what the website does with all of them.
 - [Code Highlighting (hl.sh)](docs/hl.md) -- one generic lexer, token styles, fence modes
 - [Markdown (md.sh)](docs/md.md) -- the record stream, the sink, the supported subset
 - [Shell Compatibility](docs/compatibility.md) -- supported shells, limits, workarounds
+
+## Releases
+
+`scripts/release.sh --tag TAG` builds the `main` and `line-based` source
+tarballs deterministically. `main` is the only source branch: the line-based
+package is generated from it by `scripts/line-based.sh`, not maintained as a
+branch (see `packaging/line-based/README.md`).
 
 ## License
 

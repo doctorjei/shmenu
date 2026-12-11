@@ -17,6 +17,7 @@ TESTS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 _tuish_src_dir="$TESTS_DIR/../src"
 . "$_tuish_src_dir/compat.sh"
 tuish_need progress
+tuish_fnfix
 
 _tmp="${TMPDIR:-/tmp}/shmenu-test-progress.$$"
 trap 'rm -f "$_tmp"' 0

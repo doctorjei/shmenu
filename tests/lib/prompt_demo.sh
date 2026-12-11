@@ -15,6 +15,7 @@
 _tuish_src_dir=$(cd "$(dirname "$0")/../../src" && pwd)
 . "$_tuish_src_dir/compat.sh"
 tuish_need prompt
+tuish_fnfix
 
 TUISH_PROMPT_QUIT=''
 

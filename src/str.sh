@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: ISC
 
-# Load guard: skip re-definition if already sourced (see tui.sh).
+# Load guard: skip re-definition if already sourced (see compat.sh).
 if test -n "${_tuish_str_loaded:-}"; then return 0; fi
 _tuish_str_loaded=1
 
@@ -19,7 +19,7 @@ tuish_need ord
 #   tuish_str_pad                - fit to exactly N display columns
 #   tuish_str_repeat             - O(log n) string repetition
 #   _tuish_repeat()              - O(log n) repetition primitive (result in
-#                                  _tuish_rep), shared with term.sh and box.sh
+#                                  _tuish_rep), shared with the other builders
 #   _tuish_char_width()          - codepoint → display width
 #   _tuish_byte_val/utf8_len/char_byte_off - UTF-8 internals
 #
@@ -33,10 +33,9 @@ tuish_need ord
 # measured on this tree, tuish_str_width costs 16us on 64 ASCII columns and
 # 4499us on a 60-column box rule (60x U+2500) — and ONE non-ASCII byte forfeits
 # the fast path for the whole string, so a 20-column label with a single '┤' in
-# it costs 498us. tuish_text runs a width on EVERY text draw (term.sh), and the
-# default draw backend is unicode, so a UTF-8 app pays milliseconds per label
-# before a byte reaches the terminal. That is the 266ms frame docs/event.md
-# sizes TUISH_DEFER_MAX against.
+# it costs 498us. The line modules measure labels and box chrome on every draw
+# (and the default backend is unicode), so a UTF-8 app would pay milliseconds
+# per label without the cache.
 #
 # What makes it cacheable is that the expensive strings are the REPEATED ones:
 # rules, borders, box chrome and fixed labels are redrawn verbatim every frame,
@@ -273,9 +272,9 @@ tuish_str_char ()
 }
 
 # Repeat string $1 exactly $2 times into _tuish_rep. O(log n) via doubling.
-# Shared primitive: term.sh (tuish_clear_region, tuish_text) and box.sh also
-# build repeated strings; keeping it here means those modules depend on this
-# string base rather than on the full-screen core.
+# Shared primitive: the box and progress builders repeat strings; keeping it
+# here means those modules depend on this string base rather than each
+# carrying a copy.
 _tuish_repeat ()
 {
 	local _rp_s="$1" _rp_n=$2
@@ -300,9 +299,9 @@ tuish_str_repeat ()
 # VAR's value fitted to exactly WIDTH display COLUMNS: space-padded when it is
 # narrower, sliced when it is wider.
 #
-# The string counterpart of `tuish_text ... width=N` (term.md). Use that one when the
-# field is the whole write; use this one when the row is assembled from several pieces
-# and printed as a unit, which is the case that was hand-rolling a pad loop.
+# Use this when the row is assembled from several pieces and printed as a unit — a box
+# row, a form column, a prompt line — so every piece is counted in columns before the
+# line goes out.
 #
 # Columns, not characters — it goes through tuish_str_window, so it counts a CJK
 # ideograph as the two columns it occupies, skips SGR runs rather than counting their
@@ -580,8 +579,8 @@ tuish_str_window ()
 		_tuish_ord "${_tuish_wn_str:$_tuish_wn_i:1}"; _tuish_wn_b0=$_tuish_code
 		# CSI/SGR escape: ESC '[' … final byte (0x40-0x7E). Emit verbatim at ZERO
 		# width and never split, so a colour run keeps correct state even when the run
-		# that set it is scrolled off the left. (A trailing reset that falls past the
-		# right edge is re-asserted by tuish_text's dangling-reset guard.)
+		# that set it is scrolled off the left. (A caller that writes the window can
+		# re-assert a reset after it when the trailing one falls past the right edge.)
 		if test $_tuish_wn_b0 -eq 27 && test "${_tuish_wn_str:$((_tuish_wn_i + 1)):1}" = '['
 		then
 			_tuish_wn_j=$((_tuish_wn_i + 2))

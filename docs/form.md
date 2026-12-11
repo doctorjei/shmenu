@@ -97,8 +97,8 @@ prints an indented note in `form_subnote_text`, with the arrow in
 
 ## Question model
 
-The question is a **register-then-run** block, the same shape as
-`tuish_host_begin` / `tuish_host_slot` / `tuish_host_commit`:
+The question is a **register-then-run** block: `begin` resets it, `item`
+appends a row, and `ask` renders and reads.
 
 ```sh
 tuish_question_begin PROMPT OPTIONS [SUFFIX] [DEFAULT_ENTRY] [LOOPED] [INVALID_MSG]

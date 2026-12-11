@@ -6,7 +6,8 @@ SPDX-License-Identifier: ISC
 
 # Shell Compatibility Layer (compat.sh)
 
-Shell normalization and portable output. Source first, before any other module.
+Shell normalization, the portable output primitive, the module loader, and the
+one-time capability probes. Source first, before any other module.
 
 ```sh
 . ./src/compat.sh
@@ -14,25 +15,33 @@ Shell normalization and portable output. Source first, before any other module.
 
 ## What It Does
 
-- Saves the host's glob state, `-e`/`-u` and locale; uses `set -euf` and
-  `LC_ALL=C`/`LC_CTYPE=C` while it loads; then puts the host's state back with
-  `tuish_host_restore` (see [Host state](#host-state))
+- Saves the host's glob state, `-e`/`-u` options and locale; uses `set -euf`
+  and `LC_ALL=C`/`LC_CTYPE=C` while it loads; then puts the host's state back
+  with `tuish_host_restore` (see [Host state](#host-state))
 - Disables zsh-specific options (`FLOW_CONTROL`, `GLOB`, etc.) for POSIX
   compatibility
 - Provides the re-entrant byte/noglob guard (`_tuish_guard_enter` /
-  `_tuish_guard_leave`) that pins `LC_ALL=C`/`set -f` for the byte-oriented
-  work (string width, UTF-8 decoding, raw byte reads, md/hl lexing, base64) and
-  for glob-safe word splitting, then restores the caller's state
+  `_tuish_guard_leave`) that keeps byte-oriented string work and glob-safe
+  word splitting local to a call
 - Detects whether `printf` is usable for output (`_tuish_printf` flag)
 - Probes shell features once at source time and caches them as `_tuish_*`
-  flags (`_tuish_readline`, `_tuish_local`, `_tuish_pipefail`,
-  `_tuish_substr`, `_tuish_subst`, `_tuish_test`, `_tuish_arith`); modules
-  read the flags instead of re-probing. The raw-input probes (`_tuish_stty`,
-  `_tuish_read_n/_k/_s/_t`) live in `tty.sh`, which only the full tree ships.
-- Provides `_tuish_out()` for raw terminal output (uses `printf` or `echo -ne`
-  depending on shell)
-- Aliases `local` to `typeset` for ksh93 compatibility
+  flags: `_tuish_readline`, `_tuish_local`, `_tuish_pipefail`,
+  `_tuish_substr`, `_tuish_subst`, `_tuish_test`, `_tuish_arith`. Modules read
+  the flags instead of re-probing.
+- Provides `_tuish_out()` for output (uses `printf` or `echo -ne` depending on
+  shell)
+- Aliases `local` to `typeset` for ksh93 compatibility, and provides
+  `tuish_fnfix()` to make it mean local (see [compatibility.md](compatibility.md#ksh93))
 - Provides `tuish_need()` for dependency-driven module loading
+
+<!-- #@full-only -->
+The full tree's raw-input probes (`_tuish_stty`, `_tuish_read_n/_k/_s/_t`)
+live in `tty.sh`, not here; the same guard covers its raw byte reads, md/hl
+lexing and base64.
+<!-- #@full-only-end -->
+
+The line layer never touches a tty: there are no terminal-mode primitives here
+and no stty probe.
 
 ## Host State
 
@@ -45,16 +54,26 @@ bits and the value and set-ness of `LC_ALL`/`LC_CTYPE`; `tuish_host_restore`
 Those zsh-only options are not restored; the `f` glob bit is, so globbing
 returns to the host's setting.)
 
-Functions that need byte semantics or glob-safe splitting do not rely on a
-load-time pin. They call `_tuish_guard_enter` and a matching
+Functions that need byte-oriented strings or glob-safe word splitting do not
+rely on a load-time pin. They call `_tuish_guard_enter` and a matching
 `_tuish_guard_leave`: the **outermost** enter saves the caller's locale and
 glob bit and pins `LC_ALL=C`/`set -f`; nested calls only count depth; the
 outermost leave restores. So after loading, and after **any** shmenu call
 returns, the host's glob state and locale are exactly what they were.
 
+<!-- #@full-only -->
 This covers the full-screen stack too: `read -n1` counts characters under a
 UTF-8 locale, so the raw byte readers pin C for the read itself and restore
 afterwards. Your event callbacks therefore run with the host's locale, not `C`.
+<!-- #@full-only-end -->
+
+What that buys an app:
+
+- The host's glob loops keep matching files (shmenu no longer leaves noglob on).
+- External commands the host runs see the host's locale, not `C`.
+- Children no longer inherit `LC_ALL=C`.
+- The host's `-e`/`-u` are untouched; an app that wants strictness sets
+  `set -eu` itself.
 
 A variable the host had unset is unset again, not emptied (`LC_ALL=` and no
 `LC_ALL` are different to a shell). `LANG` is never modified. One caveat: a
@@ -70,7 +89,7 @@ need; an entry script can call it too:
 ```sh
 _tuish_src_dir=./src
 . "$_tuish_src_dir/compat.sh"
-tuish_need str box
+tuish_need form
 ```
 
 - **Guard-first:** an already-loaded module (`_tuish_<name>_loaded`) is left
@@ -82,12 +101,13 @@ tuish_need str box
 - **Either variable set:** auto-pull is requested; a name found in neither
   location is a loud error naming the searched roots.
 - **Both unset:** manual mode. Unloaded modules are skipped and the caller's
-  source order is the contract, exactly as before automatic dependencies. This
-  keeps old scripts working unchanged.
+  source order is the contract. This keeps old scripts working unchanged.
 - `MODULE` is a file stem (`[A-Za-z0-9_]`), not a path. `compat.sh` is never
   pulled this way — it defines `tuish_need` and must be sourced first.
+<!-- #@full-only -->
 - `raw.sh` is not pulled incidentally; a module that is itself raw-input
   functionality may name it explicitly in its own `tuish_need`.
+<!-- #@full-only-end -->
 
 An app that keeps its own modules outside the toolkit tree points
 `_tuish_src_dir` at them and `_tuish_mod_path` at the toolkit:
@@ -102,15 +122,18 @@ tuish_need ui form
 
 ## Locale Handling
 
-The toolkit's byte-oriented work (display width, UTF-8 decoding, raw input
-reads, md/hl lexing, base64) is pinned to `C` per call by the guard and
-restored on return; compat.sh also restores the host's locale at the end of
-load (see [Host state](#host-state)). So `tuish_str_width` is correct whatever
-the host's locale is, and external commands an app runs from a callback see
-the user's locale.
+The toolkit measures display width and decodes UTF-8 from raw bytes; that work
+must run in a byte-oriented locale. It is pinned per call by the guard, not
+left on the host (see [Host state](#host-state)), so `tuish_str_width` is
+correct whatever locale the host uses.
 
-The values the host had at load are still recorded, and draw.sh reads them to
-decide whether to use Unicode box-drawing characters:
+<!-- #@full-only -->
+On the full tree the same guard covers raw input reads, md/hl lexing and
+base64. `draw.sh` reads the recorded locale values to decide whether to use
+Unicode box-drawing characters.
+<!-- #@full-only-end -->
+
+compat.sh still records what the host had when it was sourced:
 
 | Variable                    | Description                                |
 |-----------------------------|--------------------------------------------|
@@ -129,5 +152,7 @@ decide whether to use Unicode box-drawing characters:
 | `tuish_host_restore()` | Restore the glob state, locale and `-e`/`-u` saved at load |
 | `_tuish_guard_enter()` / `_tuish_guard_leave()` | Re-entrant byte/noglob guard: outermost enter pins `LC_ALL=C` + `set -f`, outermost leave restores |
 | `_tuish_printf`   | `1` if `printf` is usable for output, `0` for mksh            |
+| `_tuish_out()`    | Output primitive (printf or echo -ne depending on shell)      |
 | `_tuish_readline` | `1` if bash's `read -e` plus `bind` is available (prompt backend) |
-| `_tuish_out()`  | Raw terminal output (printf or echo -ne depending on shell) |
+| `_tuish_substr`   | `1` if `${var:off:len}` works (str.sh fast paths)             |
+| `_tuish_subst`    | `1` if `${var//pat/repl}` works                               |

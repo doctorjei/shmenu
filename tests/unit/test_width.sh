@@ -14,7 +14,6 @@ _tuish_src_dir="$TESTS_DIR/../src"
 
 . "${_tuish_src_dir}/compat.sh"
 . "${_tuish_src_dir}/ord.sh"
-. "${_tuish_src_dir}/tui.sh"
 . "${_tuish_src_dir}/str.sh"
 
 
@@ -29,14 +28,11 @@ _tuish_probe_char ()   { local _s='日本語'; tuish_str_char   _s 1;   TUISH_SC
 _tuish_probe_window () { local _s='日本語'; tuish_str_window _s 0 4; TUISH_SWINDOW=$TUISH_SWINDOW; }
 _tuish_probe_width ()  { local _s='日本語'; tuish_str_width  _s;     TUISH_SWIDTH=$TUISH_SWIDTH; }
 
-# Exercise the SHIPPED configuration. tuish_fnfix normally fires from tuish_init, which unit
-# tests deliberately never call (they stub the device) — so without this, every suite here
-# would validate the framework with its ksh `local` still leaking, i.e. not the library that
-# actually runs. It is a no-op on every shell whose `local` already works.
+# Exercise the SHIPPED configuration. tuish_fnfix is called by an app after all modules load
+# (unit tests never run the app path) — without this, every suite here would validate the
+# framework with its ksh `local` still leaking, i.e. not the library that actually runs. It
+# is a no-op on every shell whose `local` already works.
 command -v tuish_fnfix >/dev/null 2>&1 && tuish_fnfix
-
-_tuish_write () { :; }
-tuish_on_event () { :; }
 
 printf 'Unit tests: tuish_str_width display width\n'
 

@@ -19,6 +19,8 @@ _tuish_src_dir="${_dir}/../src"
 tuish_need progress
 #@bundle-end
 
+tuish_fnfix
+
 # ─── Repaint line: frames, one per line ──────────────────────────
 TUISH_PROGRESS_REPAINT=0
 tuish_progress_backend unicode

@@ -53,6 +53,8 @@ form the bundler does not understand cannot silently vanish from the artifact.
 
 Assignments the body still needs (a standalone flag, `_dir`) belong **below**
 `#@bundle-end`. The region's assignments are loading state and are dropped.
+The same is true of the `tuish_fnfix` call an app makes after its last
+`tuish_need`: it is a statement, not loading, so it sits below the end marker.
 
 ## What gets inlined
 
@@ -171,9 +173,11 @@ ship — so an app declares it, e.g. for its `py/` programs.
   source is refused; app modules join the closure through `--mod-dir` and
   `tuish_need`, not through a bare `cat`-style concatenation. The body is
   copied verbatim, so an app-local source there is not inlined.
+<!-- #@full-only -->
 - A full-screen app's `if -z "${_tuish_tui_loaded:-}"` wrapper can sit inside
   the region, but flags set by its branches (for example `_ed_standalone`) must
   be re-set below `#@bundle-end`, because the region is discarded.
+<!-- #@full-only-end -->
 
 ## Packing (`scripts/pack.sh`)
 
@@ -276,24 +280,24 @@ these are byte operations and must not depend on the caller's locale.
 ### Release builds
 
 `scripts/release.sh --tag TAG [--flavors both|main|line-based] [--out DIR]`
-archives the `main` and/or `line-based` refs as
-`shmenu-<flavor>-<tag>-<shortsha>.tar.gz`, plus `SHA256SUMS` and a
-`RELEASE.md` note; it uses `git archive | gzip -9n`, so the output is
-deterministic and holds tracked files only. On GitHub, **Actions → Release →
-Run workflow** takes a tag and the flavors, runs the unit suite, builds the
-same archives and publishes them to a GitHub Release. The `line-based`
-archive is the dependency-minimal tree droste vendors.
+archives `main` and generates the line-based package from it (not a branch)
+as `shmenu-<flavor>-<tag>-<shortsha>.tar.gz`, plus `SHA256SUMS` and a
+`RELEASE.md` note; the output is deterministic and holds tracked files only.
+The generated tree is tested before it is archived. On GitHub, **Actions →
+Release → Run workflow** takes a tag and the flavors, runs the unit suite,
+builds the same archives and publishes them to a GitHub Release. The
+`line-based` archive is the dependency-minimal tree droste vendors.
 
 Measured on droste's `droste-setup.sh` (514,771 B): the default level-4
 artifact is **77,679 B**; the embedded artifact is **145,419 B** (the one-flag
 embedded form was 167,381 B). The packed installer's full `--dry-run`
 transcript, HOME state, `--help`, and piped `bash -s -- --help` are all
-identical to the original's. The line-demo (94,699 B bundled after the
-module-path change) packs to 27,383 B embedded or 13,928 B in the default
-delivery at levels 2 and 4; level 1 embedded is 27,498 B. Its output is
+identical to the original's. The line-layer line-demo (about 90 KB bundled
+after the module-path change) packs to about 26 KB embedded or 13 KB in the
+default delivery at levels 2 and 4. Its output is
 byte-identical to the unbundled demo on bash and busybox sh at levels 1, 2 and
-4, both deliveries (re-measured 2026-12-04 on `arch-auto-source`; zsh, ksh,
-mksh and dash were not installed in the box for that pass).
+4, both deliveries (re-measured 2026-12-04; zsh, ksh, mksh and dash were not
+installed in the box for that pass).
 
 The build checks are the contract: the stripped and renamed payloads parse
 under the interpreter the shebang names; every custom candidate is decoded

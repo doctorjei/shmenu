@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier: ISC
 
-# Minimal test assertion framework for tui.sh tests
+# Minimal test assertion framework for shmenu tests
 
 unsetopt NO_POSIX_TRAPS FLOW_CONTROL GLOB NO_MATCH NO_SH_WORD_SPLIT NO_PROMPT_SUBST 2>/dev/null || :
 

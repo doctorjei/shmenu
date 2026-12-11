@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: ISC
 
-# Load guard: skip re-definition if already sourced (see tui.sh).
+# Load guard: skip re-definition if already sourced (see compat.sh).
 if test -n "${_tuish_ord_loaded:-}"; then return 0; fi
 _tuish_ord_loaded=1
 
@@ -253,7 +253,7 @@ _tuish_ord ()
 }
 
 # ─── Box-drawing glyph rows ─────────────────────────────────────
-# Shared catalog for draw.sh and box.sh. Each row packs 11 glyphs:
+# Shared catalog for the box builders. Each row packs 11 glyphs:
 # h v tl tr bl br tee_r tee_l tee_d tee_u cross. ASCII rows use the
 # same order. Mixed-junction rows hold 5 glyphs (tee_r tee_l tee_d
 # tee_u cross) for unicode divider/border combinations.

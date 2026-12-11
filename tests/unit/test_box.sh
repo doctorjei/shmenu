@@ -15,6 +15,7 @@ TESTS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 _tuish_src_dir="$TESTS_DIR/../src"
 . "$_tuish_src_dir/compat.sh"
 tuish_need box
+tuish_fnfix
 
 printf 'Unit tests: line-based box (display width)\n'
 

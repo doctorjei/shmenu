@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: ISC
 
-# Load guard: skip re-definition if already sourced (see tui.sh).
+# Load guard: skip re-definition if already sourced (see compat.sh).
 if test -n "${_tuish_palette_loaded:-}"; then return 0; fi
 _tuish_palette_loaded=1
 
@@ -49,8 +49,8 @@ _tuish_palette_loaded=1
 # style the grammar cannot express. It is emitted verbatim; modifiers appended to it are
 # ignored.
 #
-# Literal ESC byte carries no backslash or '%'; apps can pass palette_code output directly to
-# tuish_print/tuish_sgr.
+# The literal ESC byte carries no backslash or '%', so palette_code output can be passed
+# directly to any output primitive.
 
 # ─── on/off state ──────────────────────────────────────────────────
 _palette_on=1

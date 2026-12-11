@@ -20,6 +20,8 @@ _tuish_src_dir="${_dir}/../src"
 tuish_need form
 #@bundle-end
 
+tuish_fnfix
+
 tuish_section 'Network' intro
 tuish_sub 'How should the box reach the network?'
 

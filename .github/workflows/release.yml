@@ -28,9 +28,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Fetch line-based
-        run: git fetch --no-tags origin +refs/heads/line-based:refs/remotes/origin/line-based
-
       - name: Install shells
         run: |
           sudo apt-get update
@@ -39,18 +36,10 @@ jobs:
       - name: Test main
         run: sh tests/run_tests.sh --unit bash
 
-      - name: Test line-based
-        if: inputs.flavors != 'main'
-        run: |
-          git worktree add ../line-based origin/line-based
-          cd ../line-based
-          sh tests/run_tests.sh --unit bash
-
       - name: Build
         run: >
           sh scripts/release.sh --tag "${{ inputs.tag }}"
-          --flavors "${{ inputs.flavors }}" --out dist
-          --line-based-ref origin/line-based
+          --flavors "${{ inputs.flavors }}" --out dist --from-main
 
       - name: Publish
         env:

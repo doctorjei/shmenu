@@ -99,42 +99,4 @@ out=$(
 assert_contains "$out" '*Data will be *stored at <base>.' 'glob-on: explainer prose is literal'
 if test -n "$_tmp"; then rm -rf "$_tmp"; fi
 
-# ── Full-tree byte paths under a UTF-8 host ─────────────────────
-# `read -n1` counts characters under UTF-8; the reader must pin C so a
-# multibyte keystroke arrives one BYTE at a time.
-got=$(
-	unset LC_ALL LC_CTYPE; LANG=C.utf8
-	_tuish_src_dir="$SRC"; . "$SRC/compat.sh"
-	. "$SRC/raw.sh"
-	_tuish_raw_mode=full _tuish_read_n=1
-	printf '日本' | { tuish_read_byte; LC_ALL=C; printf '%d' "${#_tuish_byte}"; }
-)
-assert_eq "$got" '1' 'read: full-mode read is one byte under UTF-8'
-
-# The full-screen path: `_tuish_get_byte` (tui.sh) is defined by _tuish_init_io.
-got=$(
-	unset LC_ALL LC_CTYPE; LANG=C.utf8
-	_tuish_src_dir="$SRC"; . "$SRC/compat.sh"
-	tuish_need tui
-	if _tuish_init_io 2>/dev/null
-	then
-		printf '日本' | { _tuish_get_byte; LC_ALL=C; printf '%d' "${#_tuish_byte}"; }
-	else
-		printf 'skip'
-	fi
-)
-if test "$got" != 'skip'
-then assert_eq "$got" '1' 'tui: _tuish_get_byte is one byte under UTF-8'; fi
-
-# Base64 must encode the UTF-8 BYTES (日 = e6 97 a5 -> 5pel), not characters.
-got=$(
-	set +e +u +f
-	unset LC_ALL LC_CTYPE; LANG=C.utf8
-	_tuish_src_dir="$SRC"; . "$SRC/compat.sh"
-	tuish_need clip
-	tuish_b64 '日'
-	printf '%s|%s' "$TUISH_B64" "${LC_ALL-UNSET}"
-)
-assert_eq "$got" '5pel|UNSET' 'b64: multibyte payload encoded per byte; locale restored'
-
 test_summary

@@ -86,7 +86,7 @@ assert_eq "$(_same "$TMP/line-orig.out" "$TMP/line-bundled.out")" "yes" \
 	"line-demo: bundled output is byte-identical"
 
 # Each module appears once (its load variable is set once).
-for _m in compat sgr box palette
+for _m in compat box palette str ord
 do
 	n=$(grep -c "^_tuish_${_m}_loaded=1" "$TMP/line.sh" || :)
 	assert_eq "$n" 1 "line-demo: $_m included exactly once"
@@ -133,8 +133,8 @@ _status "$TMP/nomod.sh"
 test "$st" -ne 0 && bad=yes || bad=no
 assert_eq "$bad" "yes" "missing module: refused"
 
-printf '#!/bin/sh\n#@bundle\n. "$_tuish_src_dir/sgr.sh"\n#@bundle-end\nx=$x\n' > "$TMP/dyn.sh"
-printf '#!/bin/sh\n#@bundle\n. "$_tuish_src_dir/sgr.sh"\n#@bundle-end\n. "$_tuish_src_dir/$x.sh"\n' > "$TMP/dyn.sh"
+printf '#!/bin/sh\n#@bundle\n. "$_tuish_src_dir/box.sh"\n#@bundle-end\nx=$x\n' > "$TMP/dyn.sh"
+printf '#!/bin/sh\n#@bundle\n. "$_tuish_src_dir/box.sh"\n#@bundle-end\n. "$_tuish_src_dir/$x.sh"\n' > "$TMP/dyn.sh"
 _status "$TMP/dyn.sh"
 test "$st" -ne 0 && bad=yes || bad=no
 assert_eq "$bad" "yes" "dynamic source in body: refused"

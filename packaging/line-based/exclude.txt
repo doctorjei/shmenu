@@ -1,0 +1,101 @@
+# Files in `main` that are not part of the line-based package.
+#
+# One path per line, relative to the tree root. Globs are expanded by the
+# generator; a leading `!` re-includes an earlier match (used for the one
+# integration test the line layer ships). Blank lines and `#` comments are
+# ignored. The `packaging/` tree itself is excluded last: the generator reads it
+# first, then deletes it so the package ships no build-time sources.
+
+# ─── Full-screen source modules ─────────────────────────────────
+src/buf.sh
+src/canvas.sh
+src/clip.sh
+src/draw.sh
+src/event.sh
+src/hid.sh
+src/hl.sh
+src/host.sh
+src/keybind.sh
+src/md.sh
+src/raw.sh
+src/sgr.sh
+src/term.sh
+src/tty.sh
+src/tui.sh
+src/viewport.sh
+
+# ─── Their docs ────────────────────────────────────────────────
+docs/buf.md
+docs/clip.md
+docs/draw.md
+docs/event.md
+docs/hid.md
+docs/hl.md
+docs/hosting.md
+docs/keybind.md
+docs/md.md
+docs/sgr.md
+docs/term.md
+docs/tty.md
+docs/tui.md
+docs/viewport.md
+
+# ─── Full-screen examples ──────────────────────────────────────
+examples/boxes.sh
+examples/canvas_demo.sh
+examples/cooperative.sh
+examples/debug.sh
+examples/editor.sh
+examples/game.sh
+examples/session.sh
+examples/slow_menu.sh
+examples/sgr-demo.sh
+examples/twins.sh
+examples/width.sh
+
+# ─── Full-screen tests and fixtures ────────────────────────────
+tests/bench
+tests/fixtures
+tests/integration/test_*.sh
+!tests/integration/test_prompt_readline.sh
+tests/lib/event_echo.sh
+tests/lib/host_demo.sh
+tests/lib/screen_helpers.sh
+tests/unit/test_*_fullscreen.sh
+tests/unit/test_buf.sh
+tests/unit/test_burst.sh
+tests/unit/test_canvas.sh
+tests/unit/test_clip.sh
+tests/unit/test_context.sh
+tests/unit/test_device.sh
+tests/unit/test_draw.sh
+tests/unit/test_event_char.sh
+tests/unit/test_event_keyboard.sh
+tests/unit/test_event_modifiers.sh
+tests/unit/test_event_mouse.sh
+tests/unit/test_fields.sh
+tests/unit/test_hl.sh
+tests/unit/test_host.sh
+tests/unit/test_hosted.sh
+tests/unit/test_keybinding.sh
+tests/unit/test_keyhold.sh
+tests/unit/test_md.sh
+tests/unit/test_paste.sh
+tests/unit/test_redraw.sh
+tests/unit/test_sgr.sh
+tests/unit/test_term.sh
+tests/unit/test_timeout.sh
+tests/unit/test_tty.sh
+tests/unit/test_viewport.sh
+tests/view_fixture.sh
+
+# ─── Repo-only release infrastructure ───────────────────────────
+# The package is a source snapshot, not the shmenu repository: its CI and
+# release workflow drive main-only tooling that the package does not carry.
+.github
+scripts/release.sh
+
+# ─── Build-time sources (generator, manifest, package overlay) ──
+scripts/line-based.sh
+tests/unit/test_line_based.sh
+packaging

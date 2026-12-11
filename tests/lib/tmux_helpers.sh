@@ -4,19 +4,22 @@
 #
 # SPDX-License-Identifier: ISC
 
-# tmux session helpers for tui.sh integration tests
+# tmux session helpers for shmenu integration tests
 
+# #@full-only
 TUISH_SCRIPT="${TUISH_SCRIPT:-$(cd "$(dirname "$0")/.." && pwd)/lib/event_echo.sh}"
+# #@full-only-end
 TUISH_SHELL="${TUISH_SHELL:-bash}"
 TUISH_SESSION="tuish_test_$$"
 
 # Run against a private tmux server. A server shared with the operator's own
-# session clamps new sessions to the attached client's size (49x22 here), so
-# every capture missed the 80x24 fixtures. A private socket starts fresh and
-# the -x/-y sizes are real; it also keeps tests out of the operator's session.
+# session clamps new sessions to the attached client's size, so every capture
+# missed the expected geometry. A private socket starts fresh and the -x/-y
+# sizes are real; it also keeps tests out of the operator's session.
 TUISH_TMUX_SOCK="${TUISH_TMUX_SOCK:-tuish-test-$$}"
 tmux () { command tmux -L "$TUISH_TMUX_SOCK" "$@"; }
 
+# #@full-only
 start_tuish_session () {
 	# Note: $TUISH_SHELL is intentionally unquoted to support multi-word
 	# commands like "busybox sh"
@@ -38,6 +41,7 @@ start_tuish_session () {
 	send_hex 20
 	sleep 0.5
 }
+# #@full-only-end
 
 send_hex () {
 	tmux send-keys -t "$TUISH_SESSION" -H $@ 2>/dev/null
@@ -63,6 +67,7 @@ wait_for_output () {
 	return 1
 }
 
+# #@full-only
 assert_event () {
 	local hex_input="$1"
 	local expected="$2"
@@ -89,6 +94,7 @@ quit_tuish () {
 	send_hex 17
 	sleep 0.3
 }
+# #@full-only-end
 
 cleanup_session () {
 	tmux kill-session -t "$TUISH_SESSION" 2>/dev/null || :

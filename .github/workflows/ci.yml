@@ -11,6 +11,20 @@ on:
     branches: [main, line-based]
 
 jobs:
+  line-package:
+    runs-on: ubuntu-latest
+
+    name: line-based package
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate the line-based tree
+        run: sh scripts/line-based.sh --out "$RUNNER_TEMP/line-based" --ref HEAD
+
+      - name: Test the generated tree
+        run: cd "$RUNNER_TEMP/line-based" && sh tests/run_tests.sh --unit bash
+
   lint:
     runs-on: ubuntu-latest
 
