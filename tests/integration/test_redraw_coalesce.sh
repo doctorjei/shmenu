@@ -86,7 +86,7 @@ send_hex 6a 6a 6a 6a 6a 6a 6a 6a 6a 6a
 # it implies the coalesced render fired (allow for 1s esc/idle
 # timeouts on second-resolution shells).
 assert_screen_match "events: 10" "chars: all 10 events dispatched" 8
-sleep 1
+wait_screen_stable 5
 
 _r_after="$(get_redraws)"
 _delta=$((_r_after - _r_before))
@@ -102,7 +102,7 @@ _r_before="$(get_redraws)"
 send_hex 1b 5b 42 1b 5b 42 1b 5b 42 1b 5b 42 1b 5b 42 1b 5b 42
 
 assert_screen_match "events: 16" "arrows: all 6 events dispatched" 8
-sleep 1
+wait_screen_stable 5
 
 _r_after="$(get_redraws)"
 _delta=$((_r_after - _r_before))

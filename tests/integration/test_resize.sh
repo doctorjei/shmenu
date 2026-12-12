@@ -83,7 +83,10 @@ assert_screen_match "80x24" "debug resize: dimensions updated to 80x24"
 assert_screen_match "tui.sh debug" "debug resize: header title intact"
 assert_screen_match "quit: ctrl+w" "debug resize: quit hint intact"
 
-assert_screen "resize_debug_final" "screenshot: debug after resize cycle"
+# Header only: an exact screenshot would also pin the event ring's resize
+# count, which depends on SIGWINCH coalescing under load — not a contract.
+assert_screen_line 1 " tui.sh debug (quit: ctrl+w) | 80x24 | proto:vt | timing:sub | row:1" \
+	"screenshot: debug header after resize cycle"
 
 quit_tuish
 sleep 0.3
@@ -196,7 +199,10 @@ resize_window 80 24
 assert_screen_match "80x24" "rapid resize: final size 80x24 shown"
 assert_screen_match "tui.sh debug" "rapid resize: header title intact"
 
-assert_screen "resize_rapid_final" "screenshot: debug after rapid resize cycle"
+# Header only, for the same reason: the rapid cycle's resize count is not a
+# contract, but the final geometry and header are.
+assert_screen_line 1 " tui.sh debug (quit: ctrl+w) | 80x24 | proto:vt | timing:sub | row:1" \
+	"screenshot: debug header after rapid resize cycle"
 
 quit_tuish
 sleep 0.3

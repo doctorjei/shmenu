@@ -81,7 +81,7 @@ assert_event () {
 	local hex_input="$1"
 	local expected="$2"
 	local label="$3"
-	local wait_time="${4:-3}"
+	local wait_time="${4:-10}"
 
 	send_hex $hex_input
 	if wait_for_output "$expected" "$wait_time"

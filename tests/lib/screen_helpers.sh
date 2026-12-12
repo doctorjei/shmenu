@@ -28,6 +28,70 @@ capture_screen () {
 	capture_pane | sed 's/[[:space:]]*$//'
 }
 
+# ─── Condition waits ─────────────────────────────────────────────
+# Observations below wait for a condition rather than sleeping a fixed time:
+# a loaded runner makes the suite slower, not red. Every wait is bounded.
+
+# Wait until PATTERN (fixed string) is absent from the pane.
+# For negative assertions: start from the state where it is present, poll
+# until it goes away. $1 = pattern, $2 = timeout (default 10).
+wait_for_absent () {
+	local pattern="$1"
+	local timeout="${2:-10}"
+	local elapsed=0
+	while test $elapsed -lt $((timeout * 10))
+	do
+		if ! capture_pane | grep -qF "$pattern"
+		then
+			return 0
+		fi
+		sleep 0.1
+		elapsed=$((elapsed + 1))
+	done
+	return 1
+}
+
+# Wait until REGEX (extended) matches the pane.
+# $1 = regex, $2 = timeout (default 10).
+wait_for_regex () {
+	local pattern="$1"
+	local timeout="${2:-10}"
+	local elapsed=0
+	while test $elapsed -lt $((timeout * 10))
+	do
+		if capture_pane | grep -qE "$pattern"
+		then
+			return 0
+		fi
+		sleep 0.1
+		elapsed=$((elapsed + 1))
+	done
+	return 1
+}
+
+# Wait until two consecutive captures are identical (the app has stopped
+# redrawing). Use before a capture that cannot key off a pattern — snapshot
+# fixtures and direct structural checks — so a slow frame is waited out
+# rather than raced. $1 = timeout (default 10).
+wait_screen_stable () {
+	local timeout="${1:-10}"
+	local elapsed=0
+	local prev cur
+	prev="$(capture_screen)"
+	while test $elapsed -lt $((timeout * 20))
+	do
+		sleep 0.05
+		cur="$(capture_screen)"
+		if test "$cur" = "$prev"
+		then
+			return 0
+		fi
+		prev=$cur
+		elapsed=$((elapsed + 1))
+	done
+	return 1
+}
+
 # ─── Example session management ──────────────────────────────────
 
 # Launch an example script in a tmux session and wait for readiness.
@@ -51,7 +115,7 @@ start_example_session () {
 		return 1
 	fi
 	# Let rendering settle after the wait pattern appears
-	sleep 0.5
+	wait_screen_stable 10 || :
 }
 
 # Send hex bytes one at a time with a delay between each.
@@ -71,21 +135,21 @@ send_chars () {
 # ─── Screen assertions ───────────────────────────────────────────
 
 # Compare captured screen against a stored fixture file.
-#   $1 = fixture name (without .screen extension)
-#   $2 = test label
+# Polls until the screen matches or the timeout expires: a slow frame is
+# waited out, not raced.   $1 = fixture name (without .screen extension)
+#   $2 = test label   $3 = timeout in seconds (default 10)
 assert_screen () {
 	local fixture_name="$1"
 	local label="$2"
+	local timeout="${3:-10}"
 	local fixture_file="${FIXTURES_DIR}/${fixture_name}.screen"
 
-	local captured
-	captured="$(capture_screen)"
-
-	# Update mode: save capture as the new fixture
+	# Update mode: save a settled capture as the new fixture
 	if test "${TUISH_UPDATE_FIXTURES:-}" = "1"
 	then
+		wait_screen_stable "$timeout" || :
 		mkdir -p "$(dirname "$fixture_file")"
-		printf '%s\n' "$captured" > "$fixture_file"
+		printf '%s\n' "$(capture_screen)" > "$fixture_file"
 		_test_pass=$((_test_pass + 1))
 		_test_total=$((_test_total + 1))
 		printf '  SAVE: %s -> %s\n' "$label" "${fixture_name}.screen"
@@ -99,43 +163,64 @@ assert_screen () {
 		_test_total=$((_test_total + 1))
 		printf '  FAIL: %s (fixture missing: %s)\n' "$label" "${fixture_name}.screen"
 		printf '    Run with TUISH_UPDATE_FIXTURES=1 to generate it.\n'
-		show_screen "$captured" "captured"
+		show_screen "$(capture_screen)" "captured"
 		return 0
 	fi
 
 	local expected
 	expected="$(sed 's/[[:space:]]*$//' "$fixture_file")"
 
-	if test "$captured" = "$expected"
-	then
-		_test_pass=$((_test_pass + 1))
-		_test_total=$((_test_total + 1))
-		printf '  PASS: %s\n' "$label"
-	else
-		_test_fail=$((_test_fail + 1))
-		_test_total=$((_test_total + 1))
-		printf '  FAIL: %s (screen mismatch)\n' "$label"
-		show_screen "$expected" "expected (fixture)"
-		show_screen "$captured" "actual (captured)"
-		printf '    diff:\n'
-		diff <(printf '%s\n' "$expected") <(printf '%s\n' "$captured") \
-			| head -30 | sed 's/^/    /'
-		printf '\n'
-	fi
+	local captured=''
+	local elapsed=0
+	while test $elapsed -lt $((timeout * 10))
+	do
+		captured="$(capture_screen)"
+		if test "$captured" = "$expected"
+		then
+			_test_pass=$((_test_pass + 1))
+			_test_total=$((_test_total + 1))
+			printf '  PASS: %s\n' "$label"
+			return 0
+		fi
+		sleep 0.1
+		elapsed=$((elapsed + 1))
+	done
+
+	_test_fail=$((_test_fail + 1))
+	_test_total=$((_test_total + 1))
+	printf '  FAIL: %s (screen mismatch after %ss)\n' "$label" "$timeout"
+	show_screen "$expected" "expected (fixture)"
+	show_screen "$captured" "actual (captured)"
+	printf '    diff:\n'
+	diff <(printf '%s\n' "$expected") <(printf '%s\n' "$captured") \
+		| head -30 | sed 's/^/    /'
+	printf '\n'
 }
 
-# Assert that a specific line of the screen matches.
+# Assert that a specific line of the screen matches. Polls until it does or
+# the timeout expires.
 #   $1 = line number (1-based)
 #   $2 = expected content (trailing whitespace ignored)
-#   $3 = test label
+#   $3 = test label   $4 = timeout in seconds (default 10)
 assert_screen_line () {
 	local line_num=$1
 	local expected="$2"
 	local label="$3"
+	local timeout="${4:-10}"
 
-	local actual
-	actual="$(capture_screen | sed -n "${line_num}p")"
 	expected="$(printf '%s' "$expected" | sed 's/[[:space:]]*$//')"
+	local actual=''
+	local elapsed=0
+	while test $elapsed -lt $((timeout * 10))
+	do
+		actual="$(capture_screen | sed -n "${line_num}p")"
+		if test "$actual" = "$expected"
+		then
+			break
+		fi
+		sleep 0.1
+		elapsed=$((elapsed + 1))
+	done
 
 	assert_eq "$actual" "$expected" "$label"
 }
@@ -143,11 +228,11 @@ assert_screen_line () {
 # Assert that a pattern appears on screen within a timeout.
 #   $1 = pattern (fixed string for grep -F)
 #   $2 = test label
-#   $3 = timeout in seconds (default 3)
+#   $3 = timeout in seconds (default 10)
 assert_screen_match () {
 	local pattern="$1"
 	local label="$2"
-	local timeout="${3:-3}"
+	local timeout="${3:-10}"
 
 	if wait_for_output "$pattern" "$timeout"
 	then
@@ -162,23 +247,47 @@ assert_screen_match () {
 	fi
 }
 
-# Assert that a pattern does NOT appear on screen.
-#   $1 = pattern (fixed string for grep -F)
-#   $2 = test label
-assert_screen_no_match () {
+# Assert that an extended-regular-expression pattern appears on screen.
+#   $1 = regex (grep -E), $2 = label, $3 = timeout (default 10)
+assert_screen_match_regex () {
 	local pattern="$1"
 	local label="$2"
+	local timeout="${3:-10}"
 
-	if capture_pane | grep -qF "$pattern"
+	if wait_for_regex "$pattern" "$timeout"
 	then
-		_test_fail=$((_test_fail + 1))
-		_test_total=$((_test_total + 1))
-		printf '  FAIL: %s (pattern "%s" should not appear)\n' "$label" "$pattern"
-		show_screen "$(capture_screen)" "captured"
-	else
 		_test_pass=$((_test_pass + 1))
 		_test_total=$((_test_total + 1))
 		printf '  PASS: %s\n' "$label"
+	else
+		_test_fail=$((_test_fail + 1))
+		_test_total=$((_test_total + 1))
+		printf '  FAIL: %s (pattern "%s" not found)\n' "$label" "$pattern"
+		show_screen "$(capture_screen)" "captured"
+	fi
+}
+
+# Assert that a pattern does NOT appear on screen. Polls until it goes away,
+# so a transition is waited out rather than raced.
+#   $1 = pattern (fixed string for grep -F)
+#   $2 = test label
+#   $3 = timeout in seconds (default 10)
+assert_screen_no_match () {
+	local pattern="$1"
+	local label="$2"
+	local timeout="${3:-10}"
+
+	if wait_for_absent "$pattern" "$timeout"
+	then
+		_test_pass=$((_test_pass + 1))
+		_test_total=$((_test_total + 1))
+		printf '  PASS: %s\n' "$label"
+	else
+		_test_fail=$((_test_fail + 1))
+		_test_total=$((_test_total + 1))
+		printf '  FAIL: %s (pattern "%s" still present after %ss)\n' \
+			"$label" "$pattern" "$timeout"
+		show_screen "$(capture_screen)" "captured"
 	fi
 }
 

@@ -85,45 +85,21 @@ assert_screen_match "key:down" "event: down arrow logged"
 
 # ─── Counter increments ──────────────────────────────────────────
 
-# At this point we've sent ~8 events (plus warmup).
-# Verify that the counter is incrementing by checking for a
-# multi-digit count in the output.
-_captured="$(capture_screen)"
-_has_counter=0
-case "$_captured" in
-	*[0-9][0-9]*key:*) _has_counter=1;;
-esac
-if test $_has_counter -eq 1
-then
-	_test_pass=$((_test_pass + 1))
-	_test_total=$((_test_total + 1))
-	printf '  PASS: event counter is incrementing\n'
-else
-	_test_fail=$((_test_fail + 1))
-	_test_total=$((_test_total + 1))
-	printf '  FAIL: event counter not incrementing\n'
-	show_screen "$_captured" "captured"
-fi
+# Send two more (x, y) to take the counter into two digits.
+send_hex 78
+sleep 0.5
+send_hex 79
+sleep 0.5
+
+# An event row starts with the right-aligned event number; two digits proves
+# the counter advanced past 9. Anchor to the line: the header also has digit
+# pairs (80x24), which a whole-screen match would mistake for the counter.
+assert_screen_match_regex '^ *[0-9][0-9] +key:' "event counter is incrementing"
 
 # ─── Display width annotation ────────────────────────────────────
 
 # Character events should show display width: "(w:1)" for ASCII
-_captured="$(capture_screen)"
-_has_width=0
-case "$_captured" in
-	*'(w:'*) _has_width=1;;
-esac
-if test $_has_width -eq 1
-then
-	_test_pass=$((_test_pass + 1))
-	_test_total=$((_test_total + 1))
-	printf '  PASS: character events show display width\n'
-else
-	_test_fail=$((_test_fail + 1))
-	_test_total=$((_test_total + 1))
-	printf '  FAIL: character events missing display width\n'
-	show_screen "$_captured" "captured"
-fi
+assert_screen_match "(w:" "character events show display width"
 
 # ─── Raw code display ─────────────────────────────────────────────
 

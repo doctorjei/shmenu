@@ -34,23 +34,7 @@ assert_screen "boxes_light" "screenshot: light page"
 # ─── Box character verification (unicode backend) ────────────────
 
 # Light style uses these Unicode box-drawing characters
-_captured="$(capture_screen)"
-_found_box=0
-# Check for at least some box-drawing content (borders or labels)
-case "$_captured" in
-	*default*) _found_box=1;;
-esac
-if test $_found_box -eq 1
-then
-	_test_pass=$((_test_pass + 1))
-	_test_total=$((_test_total + 1))
-	printf '  PASS: light page renders box content\n'
-else
-	_test_fail=$((_test_fail + 1))
-	_test_total=$((_test_total + 1))
-	printf '  FAIL: light page missing box content\n'
-	show_screen "$_captured" "captured"
-fi
+assert_screen_match "default" "light page renders box content"
 
 # ─── Page switching ──────────────────────────────────────────────
 

@@ -129,22 +129,7 @@ assert_screen_match "13 lines" "scroll: buffer has 13 lines"
 
 # The viewport is 10 rows; with 13 lines we should be scrolled.
 # First line ("Fullscreen") should NOT be visible since we scrolled past it.
-_captured="$(capture_pane)"
-_has_first=0
-case "$_captured" in
-	*Fullscreen*) _has_first=1;;
-esac
-if test $_has_first -eq 0
-then
-	_test_pass=$((_test_pass + 1))
-	_test_total=$((_test_total + 1))
-	printf '  PASS: scroll: first line scrolled out of view\n'
-else
-	_test_fail=$((_test_fail + 1))
-	_test_total=$((_test_total + 1))
-	printf '  FAIL: scroll: first line should be scrolled out of view\n'
-	show_screen "$(capture_screen)" "captured"
-fi
+assert_screen_no_match "Fullscreen" "scroll: first line scrolled out of view"
 
 # ─── Ctrl+Home / Ctrl+End ──────────────────────────────────────
 
@@ -222,16 +207,16 @@ assert_screen_match "Hi" "history: typed in editor"
 
 # Quit the editor
 quit_tuish
-sleep 1
 
 # After quitting, the editor viewport should be cleared — no status bar
-# or tilde lines visible.
-_post_captured="$(capture_pane)"
-_has_editor_ui=0
-case "$_post_captured" in
-	*"alt+f"*|*"ctrl+w: quit"*) _has_editor_ui=1;;
-esac
-if test $_has_editor_ui -eq 0
+# or tilde lines visible. Wait for the hints to go away rather than assuming
+# a fixed teardown time.
+_cleared=0
+if wait_for_absent "alt+f" 10 && wait_for_absent "ctrl+w: quit" 10
+then
+	_cleared=1
+fi
+if test $_cleared -eq 1
 then
 	_test_pass=$((_test_pass + 1))
 	_test_total=$((_test_total + 1))

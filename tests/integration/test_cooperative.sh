@@ -42,8 +42,18 @@ assert_screen_match "live · idle-driven" "clock widget rendered its label"
 # The clock advances on its own — proof that idle events are driving a child while the
 # loop is otherwise idle (a modal host could not tick a sibling like this).
 _c1="$(capture_pane | grep -oE '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' | head -1)"
-sleep 2.2
-_c2="$(capture_pane | grep -oE '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' | head -1)"
+_c2=''
+_i=0
+while test $_i -lt 100
+do
+	_c2="$(capture_pane | grep -oE '[0-9][0-9]:[0-9][0-9]:[0-9][0-9]' | head -1)"
+	if test -n "$_c2" && test "$_c2" != "$_c1"
+	then
+		break
+	fi
+	sleep 0.1
+	_i=$((_i + 1))
+done
 _test_total=$((_test_total + 1))
 if test -n "$_c1" && test -n "$_c2" && test "$_c1" != "$_c2"
 then

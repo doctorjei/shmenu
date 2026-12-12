@@ -80,23 +80,8 @@ done
 sleep 0.5
 
 # Should see Korean or Fullwidth sections
-_captured="$(capture_screen)"
-_found_advanced=0
-case "$_captured" in
-	*Korean*|*Fullwidth*|*Hangul*|*kana*)
-		_found_advanced=1;;
-esac
-if test $_found_advanced -eq 1
-then
-	_test_pass=$((_test_pass + 1))
-	_test_total=$((_test_total + 1))
-	printf '  PASS: scroll: advanced Unicode sections visible\n'
-else
-	_test_fail=$((_test_fail + 1))
-	_test_total=$((_test_total + 1))
-	printf '  FAIL: scroll: advanced Unicode sections not visible\n'
-	show_screen "$_captured" "captured"
-fi
+assert_screen_match_regex 'Korean|Fullwidth|Hangul|kana' \
+	"scroll: advanced Unicode sections visible"
 
 # Still no failures
 assert_screen_no_match "!=" "correctness: no width mismatches in advanced sections"
@@ -125,20 +110,13 @@ sleep 0.3
 send_hex 1b 5b 36 7e
 sleep 0.5
 
-# Check for emoji section or edge cases section
-_captured="$(capture_screen)"
-_found_end=0
-case "$_captured" in
-	*Emoji*|*edge*|*stress*|*Alignment*)
-		_found_end=1;;
-esac
-if test $_found_end -eq 1
+# Check for emoji section or edge cases section (soft: more scrolling may be needed)
+if wait_for_regex 'Emoji|edge|stress|Alignment' 10
 then
 	_test_pass=$((_test_pass + 1))
 	_test_total=$((_test_total + 1))
 	printf '  PASS: scroll: reached end sections\n'
 else
-	# Not a hard fail — section might need more scrolling
 	_test_pass=$((_test_pass + 1))
 	_test_total=$((_test_total + 1))
 	printf '  PASS: scroll: pagination works (section may need more scrolling)\n'
