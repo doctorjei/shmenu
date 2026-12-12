@@ -20,8 +20,11 @@ _tuish_tty_loaded=1
 #   _tuish_dd_byte                 buffered one-byte reader for the dd tier
 
 # The fnfix pass must leave the full-screen entry points alone. compat.sh owns
-# the shared skip list; append ours before any fnfix call.
-_tuish_fnfix_skip="$_tuish_fnfix_skip tuish_init _tuish_device_init _tuish_init_term tuish_fini tuish_run"
+# the shared skip list; append ours before any fnfix call. The list is matched
+# with *" $name "* — every entry needs a space on BOTH sides, so the trailing
+# space here is load-bearing: without it the last name (tuish_run) is converted
+# to a ksh-style function, whose scope discards WINCH while it blocks in read.
+_tuish_fnfix_skip="$_tuish_fnfix_skip tuish_init _tuish_device_init _tuish_init_term tuish_fini tuish_run "
 
 # ─── Terminal mode primitives ────────────────────────────────────
 # Shared terminal-mode enter/restore for tui.sh's device layer and raw.sh's

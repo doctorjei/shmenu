@@ -42,6 +42,24 @@ _pt=$( (
 ) )
 assert_eq "$_pt" 0 'tty: stty probe rejects a non-working stty'
 
+# The fnfix skip list is matched as *" $name "*, so every entry must be
+# delimited by a space on BOTH sides. A missing trailing space silently
+# converts the last appended name (tuish_run) to a ksh-style function, whose
+# scope discards WINCH while it blocks in read — a dropped resize.
+_skip_ok=1
+for _tuish_skip_name in \
+	_tuish_fnfix _tuish_byte_val _tuish_char_byte_off \
+	tuish_str_char tuish_str_left tuish_str_len tuish_str_pad \
+	tuish_str_right tuish_str_width tuish_str_window \
+	tuish_init _tuish_device_init _tuish_init_term tuish_fini tuish_run
+do
+	case "$_tuish_fnfix_skip" in
+		*" $_tuish_skip_name "*) ;;
+		*) _skip_ok=0 ;;
+	esac
+done
+assert_eq "$_skip_ok" 1 'tty: every fnfix skip name is space-delimited'
+
 # ─── dd tier: buffered byte reader ──────────────────────────────
 # The sentinel must keep a trailing newline that a command substitution
 # would otherwise strip.

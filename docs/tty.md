@@ -70,4 +70,6 @@ unchanged.
   `_tuish_tty_raw` therefore uses a portable set and a separate best-effort
   call.
 - `tty.sh` appends the full-screen entry points to `_tuish_fnfix_skip` before
-  any `tuish_fnfix` call, so the ksh93 `local` fixup leaves them alone.
+  any `tuish_fnfix` call, so the ksh93 `local` fixup leaves them alone. The
+  list is matched as `*" $name "*`, so the appended value ends with a space;
+  without it the last name is converted instead of skipped.
