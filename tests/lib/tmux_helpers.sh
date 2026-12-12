@@ -20,6 +20,15 @@ TUISH_TMUX_SOCK="${TUISH_TMUX_SOCK:-tuish-test-$$}"
 tmux () { command tmux -L "$TUISH_TMUX_SOCK" "$@"; }
 
 # #@full-only
+# Integration tests send escape sequences through `tmux send-keys -H`, which
+# delivers one key at a time. A scheduling stall can space the ESC from its
+# body by more than the default 20 ms esc window, so the parser dispatches a
+# lone ESC and the body leaks as literal text ("[1;5F"). The tests exercise
+# key semantics, not the Esc ambiguity window, so widen it for the harness.
+export TUISH_ESC_TIMEOUT="${TUISH_ESC_TIMEOUT:-0.5}"
+# #@full-only-end
+
+# #@full-only
 start_tuish_session () {
 	# Note: $TUISH_SHELL is intentionally unquoted to support multi-word
 	# commands like "busybox sh"
