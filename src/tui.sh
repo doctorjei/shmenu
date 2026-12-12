@@ -36,10 +36,13 @@
 #   TUISH_TABSIZE          - tab stop interval (default: 4)
 #   TUISH_FINI_OFFSET      - lines below init position to place cursor after fini (default: 0)
 #   TUISH_IDLE_TIMEOUT     - idle event interval in seconds (default: 0.26, or 1 for second timing)
-#   TUISH_ESC_TIMEOUT      - max wait (seconds) for an escape sequence to continue
-#                            (default: 0.02, or 1 for second timing). Well-formed
-#                            CSI/SS3 sequences dispatch on their final byte without
-#                            waiting; this only bounds a lone ESC or an Alt-<key>.
+#   TUISH_ESC_TIMEOUT      - max wait (seconds) for the next byte of an escape
+#                            sequence (default: 0.02, or 1 for second timing).
+#                            A well-formed CSI/SS3 sequence that arrives in one
+#                            burst dispatches on its final byte without waiting,
+#                            so normally this only bounds a lone ESC or an
+#                            Alt-<key>. It also bounds the gap BETWEEN sequence
+#                            bytes: a body split beyond it is emitted as text.
 #   TUISH_SYNC             - wrap device writes in synchronized output, DECSET 2026
 #                            (default: 1). Set to 0 when debugging a renderer: an
 #                            atomic frame also hides a frame that draws half of itself.

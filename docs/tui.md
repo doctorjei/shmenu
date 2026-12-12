@@ -151,6 +151,12 @@ Set these before calling `tuish_init`:
 | `TUISH_TABSIZE`      | `4`     | Tab stop interval                                                 |
 | `TUISH_FINI_OFFSET`  | `0`     | Lines below init position to place cursor after fini              |
 | `TUISH_IDLE_TIMEOUT` | `0.26`  | Idle event interval in seconds (clamped to `1` for second timing) |
+| `TUISH_ESC_TIMEOUT`  | `0.02`  | Max wait for the next escape-sequence byte (clamped to `1` for second timing) |
+
+`TUISH_ESC_TIMEOUT` bounds each read after the ESC, including the gap between
+sequence bytes. A well-formed sequence that arrives in one burst dispatches on
+its final byte without waiting, so normally it only bounds a lone ESC or an
+Alt-<key>; a body split by more than the timeout is emitted as text.
 
 `TUISH_IDLE_TIMEOUT` is *launcher* configuration: it is read once at `tuish_init`
 and never written back by the framework. To change the idle interval at runtime --
